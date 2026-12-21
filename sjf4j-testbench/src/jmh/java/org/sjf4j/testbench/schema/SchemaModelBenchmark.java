@@ -144,7 +144,7 @@ public class SchemaModelBenchmark {
     /** Only datasets with an existing handwritten typed model; no substituted baselines. */
     @State(Scope.Thread)
     public static class HandwrittenDataset {
-        @Param({"creek", "ansible-meta-full"})
+        @Param({"creek"})
         public String dataset;
         byte[][] bytes;
         Object[] values;
@@ -154,24 +154,13 @@ public class SchemaModelBenchmark {
         public void setup(ModelState modelState) throws IOException {
             Fixtures f = Fixtures.load(dataset, modelState);
             bytes = f.bytes;
-            model = switch (dataset) {
-                case "creek" -> new Handwritten() {
-                    public Object read(byte[] input) throws IOException {
-                        return CreekSchemaBenchmark.CreekBinder.INSTANCE.readTestModel(input);
-                    }
-                    public boolean isValid(Object input) {
-                        return CreekSchemaBenchmark.CreekValidator.INSTANCE.isValid((TestModel) input);
-                    }
-                };
-                case "ansible-meta-full" -> new Handwritten() {
-                    final AnsibleMetaSchemaBenchmark.TypedBinder binder =
-                            CompiledInstances.create(AnsibleMetaSchemaBenchmark.TypedBinder.class);
-                    final AnsibleMetaSchemaBenchmark.TypedChecks check =
-                            CompiledInstances.create(AnsibleMetaSchemaBenchmark.TypedChecks.class);
-                    public Object read(byte[] input) { return binder.read(input); }
-                    public boolean isValid(Object input) { return check.isValid((AnsibleMetaTypedModel.Meta) input); }
-                };
-                default -> throw new IllegalArgumentException(dataset);
+            model = new Handwritten() {
+                public Object read(byte[] input) throws IOException {
+                    return CreekSchemaBenchmark.CreekBinder.INSTANCE.readTestModel(input);
+                }
+                public boolean isValid(Object input) {
+                    return CreekSchemaBenchmark.CreekValidator.INSTANCE.isValid((TestModel) input);
+                }
             };
             values = new Object[bytes.length];
             for (int i = 0; i < bytes.length; i++) {

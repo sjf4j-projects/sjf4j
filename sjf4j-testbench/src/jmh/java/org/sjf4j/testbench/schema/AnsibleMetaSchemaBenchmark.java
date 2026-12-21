@@ -11,11 +11,7 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
-import org.sjf4j.annotation.binding.CompiledBinder;
-import org.sjf4j.annotation.binding.Read;
-import org.sjf4j.annotation.binding.Write;
 import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
-import org.sjf4j.exception.BindingException;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.JsonSchema;
@@ -52,18 +48,6 @@ public class AnsibleMetaSchemaBenchmark {
         boolean isValid(Map<String, Object> value);
     }
 
-    @CompiledBinder(backend = Backend.JACKSON2, exactNumbers = true, includeNulls = false)
-    public interface TypedBinder {
-        @Read AnsibleMetaTypedModel.Meta read(byte[] value);
-        @Write byte[] write(AnsibleMetaTypedModel.Meta value);
-    }
-
-    @CompiledValidator(fallback = false)
-    public interface TypedChecks {
-        @ValidJsonSchema(ref = SCHEMA)
-        boolean isValid(AnsibleMetaTypedModel.Meta value);
-    }
-
     @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
     public interface StreamingChecks {
         @ValidJsonSchema(ref = SCHEMA)
@@ -73,11 +57,8 @@ public class AnsibleMetaSchemaBenchmark {
     private static final Sjf4j RAW = Sjf4j.builder()
             .jsonProvider(new Jackson2BinderProvider()).exactNumbers(true).build();
 
-    private TypedBinder binder;
-    private TypedChecks typed;
     private StreamingChecks streaming;
     private final List<byte[]> bytesList = new ArrayList<>();
-    private final List<AnsibleMetaTypedModel.Meta> typedPojos = new ArrayList<>();
     private Checks compiled;
     private SchemaPlan runtime;
     private Validator corvus;
@@ -101,8 +82,6 @@ public class AnsibleMetaSchemaBenchmark {
         }
         runtime = JsonSchema.fromJson(schema).formulate();
         compiled = CompiledInstances.create(Checks.class);
-        binder = CompiledInstances.create(TypedBinder.class);
-        typed = CompiledInstances.create(TypedChecks.class);
         streaming = CompiledInstances.create(StreamingChecks.class);
         corvus = Validator.compile(schema);
         networknt = com.networknt.schema.SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7)
@@ -127,20 +106,11 @@ public class AnsibleMetaSchemaBenchmark {
                 if (!runtime.isValid(map, false)
                         || !compiled.isValid(map) || !AnsibleMetaManualValidator.isValid(pojo)
                         || !networknt.validate(tree, OutputFormat.BOOLEAN) || !corvus.isValid(document)
-                        || !corvus.isValid(bytes)) {
+                        || !corvus.isValid(bytes) || !streaming.isValid(bytes)
+                        || !runtime.isValid(RAW.fromJson(bytes), false)) {
                     throw new IllegalStateException("Invalid fixture #" + pojos.size());
                 }
-                AnsibleMetaTypedModel.Meta bound = binder.read(bytes);
-                if (!tree.equals(JACKSON.readTree(binder.write(bound)))) {
-                    throw new IllegalStateException("Typed JOJO does not preserve fixture #" + pojos.size());
-                }
-                if (!runtime.isValid(bound, false) || !typed.isValid(bound)
-                        || !AnsibleMetaManualValidator.isValidTyped(bound)
-                        || !streaming.isValid(bytes) || !runtime.isValid(RAW.fromJson(bytes), false)) {
-                    throw new IllegalStateException("Typed/streaming validator disagrees on fixture #" + pojos.size());
-                }
                 bytesList.add(bytes);
-                typedPojos.add(bound);
                 pojos.add(pojo);
                 maps.add(map);
                 trees.add(tree);
@@ -148,64 +118,6 @@ public class AnsibleMetaSchemaBenchmark {
             }
         }
         if (pojos.size() != 333) throw new IllegalStateException("Expected 333 Ansible Meta fixtures");
-        verifyProjection();
-    }
-
-    private void verifyProjection() {
-        checkProjection("null", true);
-        checkProjection("{}", true);
-        checkProjection("{\"dependencies\":[{}]}", false);
-        checkProjection("{\"dependencies\":[{\"role\":\"r\",\"custom\":null}]}", true);
-        checkProjection("{\"additionalProperties\":null}", false);
-        String nullable = "{\"galaxy_info\":{\"standalone\":true,\"description\":\"d\","
-                + "\"author\":\"a\",\"license\":\"l\",\"min_ansible_version\":\"1\",\"cloud_platforms\":null}}";
-        checkProjection(nullable, true);
-        if (!binder.read(nullable.getBytes(StandardCharsets.UTF_8)).galaxy_info.containsKey("cloud_platforms"))
-            throw new IllegalStateException("Nullable dynamic property lost explicit null");
-        var dependency = binder.read("{\"dependencies\":[{\"role\":\"r\",\"custom\":null}]}"
-                .getBytes(StandardCharsets.UTF_8)).dependencies.get(0);
-        if (!dependency.containsKey("custom"))
-            throw new IllegalStateException("Dynamic dependency property lost explicit null");
-        checkProjection("{\"galaxy_info\":{\"standalone\":true,\"description\":\"d\"}}", false);
-        // Additional negative probes on the shared model: unknown dynamic keys,
-        // mismatched discriminators and enum items, and missing discriminator paths.
-        String prefix = "{\"galaxy_info\":{\"standalone\":true,\"description\":\"d\","
-                + "\"author\":\"a\",\"license\":\"l\",\"min_ansible_version\":\"1\",";
-        checkProjection(prefix + "\"unknown\":true}}", false);
-        checkProjection(prefix + "\"platforms\":[{\"name\":\"Alpine\",\"versions\":[\"all\"]}]}}", true);
-        checkProjection(prefix + "\"platforms\":[{\"name\":\"Alpine\",\"versions\":[\"20\"]}]}}", false);
-        checkProjection(prefix + "\"platforms\":[{\"name\":\"unknown\"}]}}", false);
-        checkProjection(prefix + "\"platforms\":[{\"versions\":[\"all\"]}]}}", true);
-        checkProjection(prefix + "\"platforms\":[{\"versions\":[\"unknown\"]}]}}", false);
-        checkProjection("{\"dependencies\":[{\"role\":\"r\",\"scm\":\"invalid\"}]}", false);
-        checkProjection("{\"dependencies\":[{\"role\":\"r\",\"tags\":[true]}]}", false);
-
-        AnsibleMetaTypedModel.Meta empty = new AnsibleMetaTypedModel.Meta();
-        if (!typed.isValid(empty) || !runtime.isValid(empty, false))
-            throw new IllegalStateException("Physically null typed properties must be absent");
-
-        // A physically null typed member cannot distinguish explicit null from missing.
-        // Measure the binder contract, but do not claim typed validation replaces raw input validation.
-        byte[] explicitNull = "{\"allow_duplicates\":null}".getBytes(StandardCharsets.UTF_8);
-        if (runtime.isValid(RAW.fromJson(explicitNull), false) || streaming.isValid(explicitNull))
-            throw new IllegalStateException("Explicit non-nullable JSON null must fail raw validation");
-        boolean rejected;
-        try {
-            rejected = !typed.isValid(binder.read(explicitNull));
-        } catch (BindingException e) {
-            rejected = true;
-        }
-        System.out.println("Typed binding + validation rejects explicit constrained null: " + rejected);
-    }
-
-    private void checkProjection(String json, boolean expected) {
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        if (runtime.isValid(RAW.fromJson(bytes), false) != expected || streaming.isValid(bytes) != expected)
-            throw new IllegalStateException("Raw schema verdict mismatch: " + json);
-        AnsibleMetaTypedModel.Meta value = binder.read(bytes);
-        if (typed.isValid(value) != expected || runtime.isValid(value, false) != expected
-                || AnsibleMetaManualValidator.isValidTyped(value) != expected)
-            throw new IllegalStateException("Typed projection verdict mismatch: " + json);
     }
 
     public static void main(String[] args) throws Exception {
@@ -248,22 +160,6 @@ public class AnsibleMetaSchemaBenchmark {
     }
 
     @Benchmark
-    public boolean pojo_isValid_compiled() {
-        boolean valid = true;
-        for (AnsibleMetaTypedModel.Meta value : typedPojos) valid &= typed.isValid(value);
-        return valid;
-    }
-
-    @Benchmark
-    public boolean jojo_isValid_manual() {
-        boolean valid = true;
-        for (AnsibleMetaTypedModel.Meta value : typedPojos)
-            valid &= AnsibleMetaManualValidator.isValidTyped(value);
-        return valid;
-    }
-
-    /** Direct original-document validation, including Corvus parsing. */
-    @Benchmark
     public boolean bytes_corvus() {
         boolean valid = true;
         for (byte[] bytes : bytesList) valid &= corvus.isValid(bytes);
@@ -276,13 +172,6 @@ public class AnsibleMetaSchemaBenchmark {
         boolean valid = true;
         for (byte[] bytes : bytesList)
             valid &= networknt.validate(JACKSON.readTree(bytes), OutputFormat.BOOLEAN);
-        return valid;
-    }
-
-    @Benchmark
-    public boolean bytes_pojo_compiled() {
-        boolean valid = true;
-        for (byte[] bytes : bytesList) valid &= typed.isValid(binder.read(bytes));
         return valid;
     }
 
