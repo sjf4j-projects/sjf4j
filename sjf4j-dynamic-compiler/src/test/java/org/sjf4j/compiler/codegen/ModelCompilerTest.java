@@ -66,15 +66,16 @@ class ModelCompilerTest {
             Class<?> type = loader.loadClass(root);
             assertEquals(type, value.getClass());
             assertTrue(value instanceof JsonObject);
-            assertEquals("a@example.com", value.getNode("name"));
-            assertEquals("9007199254740993.0", value.getNode("count").toString());
-            assertEquals(java.util.Arrays.asList(true, false), value.getNode("items"));
-            Map<?, ?> open = (Map<?, ?>) value.getNode("open");
+            JsonObject object = (JsonObject) value;
+            assertEquals("a@example.com", object.getNode("name"));
+            assertEquals("9007199254740993.0", object.getNode("count").toString());
+            assertEquals(java.util.Arrays.asList(true, false), object.getNode("items"));
+            Map<?, ?> open = (Map<?, ?>) object.getNode("open");
             assertEquals("ok", open.get("label"));
             assertTrue(open.containsKey("nullable"));
             assertNull(open.get("nullable"));
             assertTrue(open.containsKey("extra"));
-            assertFalse(value.containsKey("optional"));
+            assertFalse(object.containsKey("optional"));
         }
     }
 
