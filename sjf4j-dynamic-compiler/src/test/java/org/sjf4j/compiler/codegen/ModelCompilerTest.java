@@ -69,11 +69,12 @@ class ModelCompilerTest {
             assertEquals("a@example.com", value.getNode("name"));
             assertEquals("9007199254740993.0", value.getNode("count").toString());
             assertEquals(java.util.Arrays.asList(true, false), value.getNode("items"));
-            JsonObject open = (JsonObject) value.getNode("open");
-            assertEquals("ok", open.getNode("label"));
+            Map<?, ?> open = (Map<?, ?>) value.getNode("open");
+            assertEquals("ok", open.get("label"));
             assertTrue(open.containsKey("nullable"));
-            assertNull(open.getNode("nullable"));
+            assertNull(open.get("nullable"));
             assertTrue(open.containsKey("extra"));
+            assertFalse(value.containsKey("optional"));
         }
     }
 
