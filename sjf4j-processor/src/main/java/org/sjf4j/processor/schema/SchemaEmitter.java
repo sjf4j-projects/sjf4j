@@ -577,11 +577,11 @@ final class SchemaEmitter {
         emitValue(body, check.child, check.content, content, planName, strictFormat, depth, onFailure);
         if (body.isEmpty()) return;
         // An Object-typed content may contain further runtime wrapper layers.
-        // Project them once at this location rather than in each keyword predicate.
-        String projection = "java.lang.Object".equals(check.content.type.toString())
+        // Unwrap them once at this location rather than in each keyword predicate.
+        String unwrapped = "java.lang.Object".equals(check.content.type.toString())
                 ? "org.sjf4j.util.Optionals.unwrapAll(" + expression + ")"
                 : OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable);
-        lines.add(check.content.type + " " + content + " = " + projection + ";");
+        lines.add(check.content.type + " " + content + " = " + unwrapped + ";");
         lines.addAll(body);
     }
 
@@ -872,7 +872,7 @@ final class SchemaEmitter {
                                 String expression, String planName, String strictFormat, int depth,
                                 String onFailure, boolean provenShape, String number) {
         if (value.shape == SchemaValue.Shape.ATOMIC) return;
-        // A known Java projection is only an emission fast path; it
+        // A known Java shape is only an emission fast path; it
         // never determines whether a schema keyword can compile.
         boolean knownShape = ("OBJECT".equals(guard.jsonType) && value.shape == SchemaValue.Shape.OBJECT)
                 || ("STRING".equals(guard.jsonType) && value.shape == SchemaValue.Shape.STRING)

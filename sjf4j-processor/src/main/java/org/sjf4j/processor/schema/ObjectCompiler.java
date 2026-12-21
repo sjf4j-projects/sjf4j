@@ -123,7 +123,7 @@ final class ObjectCompiler {
         // declared members can use ordinary static property access.
         boolean staticJojo = dynamic && type != null
                 && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
-                && hasStaticProjection(type);
+                && hasDirectStaticAccess(type);
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
@@ -374,10 +374,10 @@ final class ObjectCompiler {
         // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
         if (kind != CompiledNodeKind.OBJECT_POJO) return true;
-        return !hasStaticProjection(type);
+        return !hasDirectStaticAccess(type);
     }
 
-    private boolean hasStaticProjection(TypeMirror type) {
+    private boolean hasDirectStaticAccess(TypeMirror type) {
         TypeElement owner = context.types.typeElement(type);
         // The declared model is already usable in the generated method's
         // signature. A public nested model in a package-private enclosing
