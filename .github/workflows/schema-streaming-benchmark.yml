@@ -10,6 +10,8 @@ on:
       - "sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/creek/**"
       - "sjf4j-testbench/src/jmh/resources/schema/creek-2020-12.json"
       - "sjf4j-testbench/build.gradle.kts"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/**"
+      - "sjf4j-processor/src/test/java/org/sjf4j/processor/**"
   workflow_dispatch:
     inputs:
       profile:

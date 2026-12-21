@@ -1403,6 +1403,23 @@ class InputValidatorProcessorTest {
         assertFalse(process(false, schema(schema) + "void check(Reader reader);").success);
     }
 
+    @Test
+    void patternedMembersDispatchNamedPropertiesOnce() throws Exception {
+        String schema = """
+                {"properties":{"alpha":{"type":"integer"},"beta":{"type":"string"}},
+                 "patternProperties":{"^x":{"type":"boolean"},"z$":{"type":"number"}},
+                 "additionalProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);")) {
+            assertTrue(f.source.contains("switch (name"), f.source);
+            assertTrue(f.source.contains("case \\"alpha\\""), f.source);
+            assertFalse(f.source.contains(".equals(\\"alpha\\")"), f.source);
+            assertTrue(f.valid("{\\"alpha\\":1,\\"beta\\":\\"ok\\",\\"xyz\\":true}"));
+            assertFalse(f.valid("{\\"alpha\\":\\"bad\\"}"));
+            assertFalse(f.valid("{\\"unknown\\":1}"));
+        }
+    }
+
     private static String schema(String json) {
         return "@ValidJsonSchema(" + JavaWriter.stringLiteral(json) + ") ";
     }
