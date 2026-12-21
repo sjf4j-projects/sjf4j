@@ -102,7 +102,7 @@ class CompiledValidatorArchitectureTest {
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(output.contains("keySetInObject("), output);
         assertEquals(1, occurrences(output, "NodeWalker.containsInObject("), output);
-        assertEquals(2, occurrences(output, ".present && (!"), output);
+        assertEquals(2, occurrences(output, ".present) {"), output);
         assertEquals(3, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
         assertFalse(output.contains("scalarValueInObject("), output);
         assertEquals(1, occurrences(output, "new NodeWalker.Access()"), output);
@@ -124,7 +124,7 @@ class CompiledValidatorArchitectureTest {
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertEquals(1, occurrences(output, "NodeWalker.containsInObject("), output);
         assertEquals(1, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
-        assertEquals(1, occurrences(output, ".present && (!"), output);
+        assertEquals(1, occurrences(output, ".present) {"), output);
         assertTrue(output.contains("containsInObject(value, \"forbidden\")"), output);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
@@ -194,7 +194,7 @@ class CompiledValidatorArchitectureTest {
             assertTrue(result.success, result.diagnostics());
             String output = result.generatedSource("fixture/Check_Impl.java");
             if (schema.equals(closed)) {
-                assertTrue(output.contains("sizeInObject(value) - "), output);
+                assertTrue(output.contains("NodeWalker.sizeInObject(value)"), output);
                 assertTrue(output.contains("> 2"), output);
                 assertFalse(output.contains("keySetInObject("), output);
             } else {

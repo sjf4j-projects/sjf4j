@@ -219,7 +219,7 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
-    void nestedObjectPropertiesRetainTheirJavaProjection() throws Exception {
+    void nestedObjectPropertiesValidateDeclaredNullAsJsonNull() throws Exception {
         String schema = """
                 {"type":"object","properties":{
                   "child":{"type":"object","properties":{"name":{"type":"string","minLength":2}}},
@@ -258,9 +258,9 @@ class CompiledValidatorTypeSystemProcessorTest {
             assertEquals(false, typed.invoke(check, bean));
             assertEquals(false, raw.invoke(check, Map.of("child", Map.of("name", "x"))));
             parent.getField("child").set(bean, null);
-            // Neither child nor other is required. Their physically null Java members are absent.
-            assertEquals(true, org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(bean));
-            assertEquals(true, typed.invoke(check, bean));
+            // Declared Java members remain present; null is validated as JSON null.
+            assertEquals(false, org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(bean));
+            assertEquals(false, typed.invoke(check, bean));
             assertEquals(false, raw.invoke(check, java.util.Collections.singletonMap("child", null)));
         }
     }

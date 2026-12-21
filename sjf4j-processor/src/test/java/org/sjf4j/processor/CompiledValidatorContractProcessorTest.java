@@ -287,7 +287,7 @@ class CompiledValidatorContractProcessorTest {
                         if (extra == 1 || extra == 2) value.put("cloud", null);
                         if (extra == 2) value.put("unexpected", null);
                         if (extra == 3) org.sjf4j.InternalAccess.dynamicMembers(value, new java.util.LinkedHashMap<>());
-                        boolean expected = extra != 2;
+                        boolean expected = x != null && extra != 2;
                         assertEquals(expected, plan.isValid(value));
                         assertEquals(expected, valid.invoke(check, value));
                         if (expected) {
