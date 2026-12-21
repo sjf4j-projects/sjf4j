@@ -1412,11 +1412,11 @@ class InputValidatorProcessorTest {
                 """;
         try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);")) {
             assertTrue(f.source.contains("switch (name"), f.source);
-            assertTrue(f.source.contains("case \\"alpha\\""), f.source);
-            assertFalse(f.source.contains(".equals(\\"alpha\\")"), f.source);
-            assertTrue(f.valid("{\\"alpha\\":1,\\"beta\\":\\"ok\\",\\"xyz\\":true}"));
-            assertFalse(f.valid("{\\"alpha\\":\\"bad\\"}"));
-            assertFalse(f.valid("{\\"unknown\\":1}"));
+            assertTrue(f.source.contains("case \"alpha\""), f.source);
+            assertFalse(f.source.contains(".equals(\"alpha\")"), f.source);
+            assertTrue(f.valid("{\"alpha\":1,\"beta\":\"ok\",\"xyz\":true}"));
+            assertFalse(f.valid("{\"alpha\":\"bad\"}"));
+            assertFalse(f.valid("{\"unknown\":1}"));
         }
     }
 
