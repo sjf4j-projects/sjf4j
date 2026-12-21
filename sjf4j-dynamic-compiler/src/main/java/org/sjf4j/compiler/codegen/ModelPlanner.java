@@ -115,14 +115,17 @@ final class ModelPlanner {
             for (String name : object.properties().keySet()) {
                 if (name.isEmpty() || !required.contains(name)
                         || (ModelShape.memberTypes(schema, name) & ModelShape.NULL) != 0) {
-                    // Only required, provably non-nullable members can use a
-                    // Java field without losing missing-versus-null presence.
+                    // A member can be a Java field only when the complete
+                    // object is closed and every declared member is required
+                    // and provably non-nullable.
                     dynamic = true;
                 } else {
                     selected.add(name);
                 }
             }
         }
+
+        if (dynamic) selected.clear();
 
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
         Map<String, SchemaPlan> structured = new LinkedHashMap<>();
