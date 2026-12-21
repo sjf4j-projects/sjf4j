@@ -49,7 +49,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void projectedReaderCreatesTheModelWithoutCoercion() throws Exception {
+    void readsRequiredFieldsAndRetainsOptionalMembersDynamically() throws Exception {
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
         ModelEmitter emitter = new ModelEmitter(pkg, sources);
@@ -65,12 +65,12 @@ class ModelCompilerTest {
             parser.endDocument();
             Class<?> type = loader.loadClass(root);
             assertEquals(type, value.getClass());
-            assertFalse(value instanceof JsonObject);
+            assertTrue(value instanceof JsonObject);
             assertEquals("a@example.com", type.getField("p0").get(value));
-            assertNull(type.getField("p2").get(value));
-            assertEquals(java.util.Arrays.asList(true, false), type.getField("p3").get(value));
-            JsonObject open = (JsonObject) type.getField("p4").get(value);
-            assertEquals("ok", open.getClass().getField("p0").get(open));
+            assertEquals(new java.math.BigDecimal("9007199254740993.0"), type.getField("p1").get(value));
+            assertEquals(java.util.Arrays.asList(true, false), type.getField("p2").get(value));
+            JsonObject open = (JsonObject) type.getField("p3").get(value);
+            assertEquals("ok", open.getNode("label"));
             assertTrue(open.containsKey("nullable"));
             assertNull(open.getNode("nullable"));
             assertTrue(open.containsKey("extra"));
@@ -179,7 +179,7 @@ class ModelCompilerTest {
     @Test
     void readsNullableRecursiveItemsAsTheSameModelWithoutReplay() throws Exception {
         String schema = "{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
-                + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"},"
+                + "\"required\":[\"name\",\"children\"],\"properties\":{\"name\":{\"type\":\"string\"},"
                 + "\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}";
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
@@ -190,7 +190,7 @@ class ModelCompilerTest {
         Class<?> model = loader.loadClass(root);
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);
-        String valid = "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\"}]}";
+        String valid = "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\",\"children\":[]}]}";
         for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
                 new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
             try (StreamingParser parser = binder.createParser(valid)) {
@@ -224,9 +224,9 @@ class ModelCompilerTest {
             parser.beginDocument();
             JsonObject value = (JsonObject) read.invoke(null, parser);
             parser.endDocument();
-            assertEquals("ok", value.getClass().getField("p0").get(value));
             assertTrue(value.containsKey("mixed"));
             assertNull(value.getNode("mixed"));
+            assertEquals("ok", value.getNode("known"));
         }
         assertEquivalent(schema, "{}", "{\"mixed\":null}", "{\"mixed\":\"x\"}", "{\"mixed\":1}",
                 "{\"mixed\":1.5}", "{\"mixed\":true}", "{\"mixed\":1,\"extra\":1}");
@@ -296,8 +296,10 @@ class ModelCompilerTest {
             parser.beginDocument();
             Object parsed = read.invoke(null, parser);
             parser.endDocument();
-            assertSame(model, model.getField("p1").get(parsed).getClass());
-            assertSame(model, ((java.util.List<?>) model.getField("p2").get(parsed)).get(0).getClass());
+            JsonObject jojo = (JsonObject) parsed;
+            assertEquals("root", model.getField("p0").get(parsed));
+            assertTrue(jojo.getNode("next") instanceof Map);
+            assertTrue(((java.util.List<?>) jojo.getNode("children")).get(0) instanceof Map);
         }
     }
 
