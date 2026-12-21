@@ -120,6 +120,25 @@ class SchemaPlanningResourceLoaderTest {
     }
 
     @Test
+    void embeddedResourceDialectResetsInheritedVocabulary() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI meta = URI.create("classpath:/schemas/meta.json");
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$schema\":\"" + meta + "\","
+                + "\"properties\":{\"child\":{"
+                + "\"$id\":\"child.json\","
+                + "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"type\":\"integer\"}}}"));
+        registry.index(meta, JsonSchema.fromJson(
+                "{\"$vocabulary\":{"
+                + "\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
+                + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true}}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertTrue(plan.isValid(Map.of("child", 1)));
+        assertFalse(plan.isValid(Map.of("child", "x")));
+    }
+
+    @Test
     void rejectsSchemaKeywordOutsideResourceRoot() {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(ROOT, JsonSchema.fromJson(
