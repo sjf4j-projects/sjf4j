@@ -8,7 +8,7 @@ The schema-derived `AnsibleMetaTypedModel` uses typed declared fields and JOJO d
 
 The `jojo_isValid_manual` and `pojo_isValid_compiled` methods validate the exact same prebuilt JOJO instances. Setup checks both against all 333 fixtures and positive/negative projected probes. This isolates validator code from differences in object representation and binding.
 
-The valid corpus contains no explicit nulls. The typed pipeline is not a substitute for validating arbitrary raw JSON: a constrained declared field bound to physical Java null is interpreted as missing, so an explicit JSON null can be lost. Untrusted input requiring original-document semantics should use raw or streaming validation. The typed pipeline measures binding plus validation of the resulting Java model. Streaming allows fallback.
+The corpus contains no explicit nulls, but omitted optional fields still matter. A conventional POJO cannot distinguish an omitted property from a declared field whose Java value is null. Ordinary Runtime and Compiled validators therefore validate that field as JSON null; they do not infer missingness from the schema. This hand-written typed-model benchmark is retained only as a representation-specific experiment and must not be treated as equivalent to validating the original document. The separate dynamic-compiler model experiment explores a generated representation that can retain nullable or unproven members dynamically. Streaming continues to validate the original input.
 
 Run manually with the JMH jar:
 
