@@ -417,7 +417,7 @@ final class SchemaCompiler {
         String referenceKey = targetUri + "\\u0000"
                 + (value.type == null ? "Object" : value.type.toString())
                 + "\\u0000" + value.shape
-                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "")
+                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "");
         SchemaCheck.ReferenceCheck reference = boundReferences.get(referenceKey);
         if (reference != null) {
             if (reference.binding) reference.recursive = true;
