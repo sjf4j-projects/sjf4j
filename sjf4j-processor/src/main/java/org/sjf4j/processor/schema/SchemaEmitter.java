@@ -422,15 +422,22 @@ final class SchemaEmitter {
                 statements.add("if (" + count + " > " + check.allowedNames.size() + ") "
                         + fail(onFailure, check.additionalPropertiesDiagnostic));
             } else if (check.dynamicOnlyAdditional) {
-                // This closed scope covers every declared key. Read internal
-                // storage once; an unallocated map has no additional members.
-                String dynamic = locals.newName("dynamic");
+                // Declared fields have a known physical namespace. Projected
+                // nulls are absent; all other declared keys are present.
+                for (String name : check.declaredNames) {
+                    if (check.allowedNames.contains(name)) continue;
+                    String present = presence.getOrDefault(name, "true");
+                    statements.add("if (" + present + " && !(" + coverageOnlyPredicate(check, literal(name)) + ")) "
+                            + fail(onFailure, check.additionalPropertiesDiagnostic));
+                }
+                String dynamic = dynamicMembers == null ? locals.newName("dynamic") : dynamicMembers.read();
                 String key = locals.newName("key");
-                statements.add("java.util.Map<String, Object> " + dynamic
-                        + " = org.sjf4j.InternalAccess.dynamicMembers(" + variable + ");");
+                if (dynamicMembers == null)
+                    statements.add("java.util.Map<String, Object> " + dynamic
+                            + " = org.sjf4j.InternalAccess.dynamicMembers(" + variable + ");");
                 statements.add("if (" + dynamic + " != null) {");
                 statements.add("    for (String " + key + " : " + dynamic + ".keySet()) {");
-                statements.add("        if (!(" + allowedNamePredicate(check, key) + ")) "
+                statements.add("        if (!(" + coverageOnlyPredicate(check, key) + ")) "
                         + fail(onFailure, check.additionalPropertiesDiagnostic));
                 statements.add("    }");
                 statements.add("}");
@@ -444,14 +451,7 @@ final class SchemaEmitter {
                         + allowedNamePredicate(check, key) + ";");
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
-                    String regex = propertyPattern(pattern.expression);
-                    String match = regex + ".find(" + key + ")";
-                    if (!pattern.excludedNames.isEmpty()) {
-                        List<String> excluded = new ArrayList<>();
-                        for (String name : pattern.excludedNames)
-                            excluded.add("!" + key + ".equals(" + literal(name) + ")");
-                        match = String.join(" && ", excluded) + " && " + match;
-                    }
+                    String match = patternMatch(pattern, key);
                     statements.add("    if (" + match + ") {");
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
@@ -575,6 +575,23 @@ final class SchemaEmitter {
             if (name == null) name = locals.newName("dynamicMembers");
             return name;
         }
+    }
+
+    private String coverageOnlyPredicate(SchemaCheck.ObjectCheck check, String key) {
+        List<String> covered = new ArrayList<>();
+        covered.add(allowedNamePredicate(check, key));
+        for (SchemaCheck.PatternProperty pattern : check.patternProperties)
+            covered.add("(" + patternMatch(pattern, key) + ")");
+        return String.join(" || ", covered);
+    }
+
+    private String patternMatch(SchemaCheck.PatternProperty pattern, String key) {
+        String match = propertyPattern(pattern.expression) + ".find(" + key + ")";
+        if (pattern.excludedNames.isEmpty()) return match;
+        List<String> excluded = new ArrayList<>();
+        for (String name : pattern.excludedNames)
+            excluded.add("!" + key + ".equals(" + literal(name) + ")");
+        return String.join(" && ", excluded) + " && " + match;
     }
 
     private static String allowedNamePredicate(SchemaCheck.ObjectCheck check, String key) {

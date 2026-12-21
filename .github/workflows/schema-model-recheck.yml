@@ -1,4 +1,4 @@
-name: Schema Model M5.1 Guarded Homogeneous Dictionaries Regression Recheck
+name: Schema Model M5.2 JOJO Coverage Only Regression Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,25 +22,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout M4.8 control on the same runner
+      - name: Checkout M5.1 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: 72f388eb2c79e622ff9fd5208c125f466c56fe7e
-          path: m48-control
-      - name: Run M4.8 quick control
-        run: bash m48-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          ref: 0ce44e296be74b61c466fd864fa5efcd40107a48
+          path: m51-control
+      - name: Run M5.1 quick control
+        run: |
+          cp scripts/benchmark-schema-model.sh m51-control/scripts/benchmark-schema-model.sh
+          bash m51-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - name: Audit generated validator
         run: |
           python3 - <<'PY'
           import pathlib, re
           relative = pathlib.Path("build/performance/schema-model/${{ matrix.dataset }}/generated/org/sjf4j/compiler/model/generated/Check_Impl.java")
-          for label, path in (("M4.8", pathlib.Path("m48-control") / relative), ("M5.1", relative)):
+          for label, path in (("M5.1", pathlib.Path("m51-control") / relative), ("M5.2", relative)):
               print(label)
               source = path.read_text()
               print("Generated Check_Impl.java lines:", len(source.splitlines()))
               print("Whole-root runtime fallback:", ".ROOT.isValid(" in source)
               print("Direct generated model field accesses:", len(re.findall(r"\.p\d+\b", source)))
               print("Boolean helper methods:", len(re.findall(r"^    private static boolean ", source, re.M)))
+              print("Full object key-set scans:", len(re.findall(r"\bvalue\.keySet\(\)|Nodes\.keySetInObject\(", source)))
               print("Generic property reads:", source.count("NodeWalker.accessForValueRawInObject("))
               print("Generic presence checks:", source.count("NodeWalker.containsInObject("))
               print("Dynamic missing-member scans:", source.count("missingDeclaredProperties("))
@@ -52,10 +55,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m51-${{ matrix.dataset }}
+          name: schema-model-m52-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            m48-control/build/performance/schema-model/
+            m51-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -81,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m51-${{ matrix.test }}
+          name: official-model-m52-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/

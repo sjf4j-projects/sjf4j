@@ -324,10 +324,14 @@ final class ObjectCompiler {
         }
         result.nullablePresence.putAll(projected);
         result.declaredNames.addAll(javaProperties.keySet());
-        // No declared key can violate this local closed-object assertion.
-        // Pattern/property-name checks still use the full object view.
+        // A coverage-only closure can check known declared names directly and
+        // scan only the dynamic backing map. Arbitrary value assertions and
+        // custom regex engines must retain the full object traversal.
+        boolean previouslyCovered = patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet());
+        boolean coverageOnly = schemaCompiler.finitePatternNamesEnabled()
+                && patternChecks.stream().allMatch(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS);
         result.dynamicOnlyAdditional = staticJojo && staticProjection && rejectAdditional
-                && patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet())
+                && (previouslyCovered || coverageOnly)
                 && javaProperties.values().stream().allMatch(property -> property.read() != null)
                 && inheritsJojoMethod(type, "keySet", 0);
         return result;

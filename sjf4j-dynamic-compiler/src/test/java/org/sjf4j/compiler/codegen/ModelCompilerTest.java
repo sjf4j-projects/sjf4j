@@ -677,6 +677,45 @@ class ModelCompilerTest {
     }
 
     @Test
+    void jojoCoverageOnlyClosureChecksDeclaredAndDynamicNames(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path output) throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"ref\":{\"type\":\"string\"},"
+                + "\"description\":{\"type\":\"string\"},\"x-known\":{\"type\":\"string\"},"
+                + "\"other\":{\"type\":\"string\"}},"
+                + "\"if\":{\"required\":[\"ref\"]},\"then\":{},\"else\":{"
+                + "\"properties\":{\"description\":true},\"patternProperties\":{\"^x-\":true},"
+                + "\"additionalProperties\":false}}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String pkg = "org.sjf4j.compiler.model.jojocoverage";
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        String key = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(key);
+        ClassLoader loader;
+        try {
+            System.setProperty(key, output.toString());
+            loader = JavaSourceCompiler.compile(unit.sources, unit.resources);
+        } finally {
+            if (previous == null) System.clearProperty(key);
+            else System.setProperty(key, previous);
+        }
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertTrue(source.contains("InternalAccess.dynamicMembers("), source);
+        assertFalse(source.contains("value.keySet()"), source);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        for (String json : new String[]{"{}", "{\"description\":\"ok\"}", "{\"x-known\":\"ok\"}",
+                "{\"x-free\":null}", "{\"x-free\":42,\"description\":\"ok\"}", "{\"other\":\"no\"}",
+                "{\"extra\":42}", "{\"ref\":\"ok\",\"other\":\"yes\",\"extra\":null}",
+                "{\"ref\":null}", "{\"other\":null}", "{\"x-known\":null}"})
+            assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+        // Value-bearing patterns cannot use the coverage-only shortcut.
+        assertEquivalent(schema.replace("\"^x-\":true", "\"^x-\":{\"type\":\"string\"}"),
+                "{\"x-free\":\"ok\"}", "{\"x-free\":42}", "{\"x-known\":\"ok\"}", "{\"ref\":\"ok\",\"x-free\":42}");
+    }
+
+    @Test
     void guardedHomogeneousDictionaryRetainsDefaultAndPatternEntries() throws Exception {
         String pattern = "^[1-5](?:[0-9]{2}|XX)$";
         String schema = "{\"type\":\"object\",\"properties\":{\"default\":{\"$ref\":\"#/$defs/entry\"}},"

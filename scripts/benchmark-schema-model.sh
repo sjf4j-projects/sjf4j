@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 PROFILE="${1:-quick}"
 DATASET="${2:-creek}"
 case "$DATASET" in
-  creek|ansible-meta-full) METHODS='(validate|bytes)_(generated|raw_compiled|networknt|corvus|streaming|handwritten)' ;;
-  openapi) METHODS='(validate|bytes)_(generated|raw_compiled|networknt|corvus|streaming)' ;;
+  creek|ansible-meta-full) METHODS='validate_(generated|raw_compiled|networknt|corvus|handwritten)' ;;
+  openapi) METHODS='validate_(generated|raw_compiled|networknt|corvus)' ;;
   *) echo "Usage: $0 <smoke|quick|full> <creek|ansible-meta-full|openapi>" >&2; exit 2 ;;
 esac
 case "$PROFILE" in
@@ -49,8 +49,7 @@ import json, math, re, sys
 from pathlib import Path
 out, profile, dataset = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 rows = json.loads((out / "results.json").read_text())
-methods = {"validate": ["generated", "raw_compiled", "networknt", "corvus"],
-           "bytes": ["generated", "raw_compiled", "networknt", "corvus", "streaming"]}
+methods = {"validate": ["generated", "raw_compiled", "networknt", "corvus"]}
 if dataset != "openapi":
     for names in methods.values():
         names.append("handwritten")
@@ -86,7 +85,7 @@ def latency(name):
 
 print("\nOne operation validates the whole dataset; generated sources/compilation are outside timing.")
 for group, names in methods.items():
-    print("\n### " + ("Validate only" if group == "validate" else "Parse + Validate"))
+    print("\n### Validate only")
     print("| Implementation | Latency (µs/op) | Implementation / generated | Allocation (B/op) |")
     print("|---|---:|---:|---:|")
     base = latency(group + "_generated")
