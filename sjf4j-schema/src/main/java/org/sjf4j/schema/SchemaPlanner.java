@@ -697,12 +697,8 @@ public final class SchemaPlanner {
             String id = ps == PathSegment.Root.INSTANCE ? null : SchemaUtil.stripFragment(os.getId());
             boolean resourceRoot = ps == PathSegment.Root.INSTANCE || (id != null && !id.isEmpty());
             String metaSchema = os.getString("$schema");
-            if (metaSchema != null && !resourceRoot) {
-                throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_INVALID,
-                        "$schema is only allowed at the root of a schema resource",
-                        new PathSegment.Name(ps, "$schema"), resourceUri));
-            }
-
+            // A nested $schema does not establish a new dialect. In particular,
+            // unindexed pointer targets must retain the dialect of their recognized ancestor.
             SchemaDialect declaredDialect = resourceRoot ? SchemaDialect.detect(metaSchema) : null;
             SchemaDialect dialect = declaredDialect == null ? inheritedDialect : declaredDialect;
             ObjectSchema meta = metaSchema != null && resourceRoot
