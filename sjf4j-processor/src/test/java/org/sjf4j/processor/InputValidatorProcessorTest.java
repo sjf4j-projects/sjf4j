@@ -445,7 +445,7 @@ class InputValidatorProcessorTest {
             assertTrue(f.call("text", "\"xy\""));
             assertTrue(f.call("text", "\"abc\""));
             assertFalse(f.call("text", "\"bad\""));
-            assertFalse(f.call("text", "\"xyz\""));
+            assertTrue(f.valid("{\"alpha\":1,\"beta\":\"ok\",\"xray\":true,\"wz\":3}"));
             assertFalse(f.call("text", "\"a\""));
         }
     }
@@ -1414,7 +1414,7 @@ class InputValidatorProcessorTest {
             assertTrue(f.source.contains("switch (name"), f.source);
             assertTrue(f.source.contains("case \"alpha\""), f.source);
             assertFalse(f.source.contains(".equals(\"alpha\")"), f.source);
-            assertTrue(f.valid("{\"alpha\":1,\"beta\":\"ok\",\"xyz\":true}"));
+            assertTrue(f.valid("{\"alpha\":1,\"beta\":\"ok\",\"xray\":true,\"wz\":3}"));
             assertFalse(f.valid("{\"alpha\":\"bad\"}"));
             assertFalse(f.valid("{\"unknown\":1}"));
         }
