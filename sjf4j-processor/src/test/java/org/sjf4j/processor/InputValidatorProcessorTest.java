@@ -445,7 +445,7 @@ class InputValidatorProcessorTest {
             assertTrue(f.call("text", "\"xy\""));
             assertTrue(f.call("text", "\"abc\""));
             assertFalse(f.call("text", "\"bad\""));
-            assertTrue(f.valid("{\"alpha\":1,\"beta\":\"ok\",\"xray\":true,\"wz\":3}"));
+            assertFalse(f.call("text", "\"xyz\""));
             assertFalse(f.call("text", "\"a\""));
         }
     }
