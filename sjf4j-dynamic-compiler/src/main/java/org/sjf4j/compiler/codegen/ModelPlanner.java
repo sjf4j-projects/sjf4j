@@ -140,18 +140,25 @@ final class ModelPlanner {
             } else {
                 ModelPlan field = scalar(types);
                 if (field == ModelPlan.ANY) {
-                    // Unknown or overlapping structured shapes belong to the
-                    // JOJO namespace, not an Object-typed declared field.
-                    dynamic = true;
-                } else {
-                    declared.put(name, field);
+                    // Unknown or overlapping shapes require the whole object
+                    // to retain its original dynamic member representation.
+                    return ModelPlan.object(true, nullable, new LinkedHashMap<>());
                 }
+                declared.put(name, field);
             }
         }
         ModelPlan model = ModelPlan.object(dynamic, nullable, declared);
         // Resolve member edges only after the enclosing shape is cached.
-        if (!structured.isEmpty()) pendingObjects.addLast(() ->
-                structured.forEach((name, member) -> declared.put(name, resolve(member))));
+        if (!structured.isEmpty()) pendingObjects.addLast(() -> {
+            for (Map.Entry<String, SchemaPlan> entry : structured.entrySet()) {
+                ModelPlan member = resolve(entry.getValue());
+                if (member == ModelPlan.ANY) {
+                    model.retainDynamicMembers();
+                    return;
+                }
+                declared.put(entry.getKey(), member);
+            }
+        });
         return model;
     }
 }
