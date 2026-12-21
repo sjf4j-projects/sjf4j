@@ -243,7 +243,7 @@ public interface FormatValidator {
             } else if (i < len && value.charAt(i) == ':') {
                 int digits = ++i;
                 if (i >= len) return -1;
-                char ch = value.charAt(i);
+                ch = value.charAt(i);
                 if (ch < '1' || ch > '9') return -1;
                 while (i < len) {
                     ch = value.charAt(i);
