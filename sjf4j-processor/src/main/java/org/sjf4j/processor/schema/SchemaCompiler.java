@@ -191,11 +191,15 @@ final class SchemaCompiler {
     }
 
     SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth, int index, boolean suffix) {
+        // Boolean schemas never inspect representation. Do not resolve a
+        // selector through the compile-time placeholder of a custom engine.
+        if (plan.schema() instanceof BooleanSchema) return booleanCheck(plan.schema(), plan.schemaUri().toString());
         return compileAt(plan, value, depth, input || projectionScope == null ? null
                 : suffix ? projectionScope.itemsFrom(index) : projectionScope.item(index));
     }
 
     SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
+        if (plan.schema() instanceof BooleanSchema) return booleanCheck(plan.schema(), plan.schemaUri().toString());
         return compileAt(plan, value, depth, input || projectionScope == null ? null : projectionScope.member(name));
     }
 
@@ -215,6 +219,7 @@ final class SchemaCompiler {
     }
 
     SchemaCheck compileDynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan plan, SchemaValue value, int depth, boolean additional) {
+        if (plan.schema() instanceof BooleanSchema) return booleanCheck(plan.schema(), plan.schemaUri().toString());
         return compileAt(plan, value, depth, input || projectionScope == null ? null
                 : projectionScope.dynamicMember(owner, plan, additional));
     }
