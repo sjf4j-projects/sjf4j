@@ -11,8 +11,6 @@ import org.sjf4j.exception.NodeException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -695,48 +693,47 @@ public final class SchemaPlanner {
             plan = SchemaPlan.of(resourceUri, ps, (BooleanSchema) schema);
         } else {
             ObjectSchema os = (ObjectSchema) schema;
+            // A schema resource may declare its dialect only at its root.
+            String id = ps == PathSegment.Root.INSTANCE ? null : SchemaUtil.stripFragment(os.getId());
+            boolean resourceRoot = ps == PathSegment.Root.INSTANCE || (id != null && !id.isEmpty());
             String metaSchema = os.getString("$schema");
-            Map<String, Boolean> declaredVocabulary = os.getVocabulary();
-            SchemaDialect declaredDialect = SchemaDialect.detect(metaSchema);
-            SchemaDialect dialect = declaredDialect == null ? inheritedDialect : declaredDialect;
-            ObjectSchema meta = metaSchema == null ? null :
-                    _resolveMetaSchema(metaSchema, declaredDialect == null, context, resourceUri, ps);
-            if (metaSchema != null && declaredDialect == null && meta != null) {
-                Set<String> visited = new HashSet<>();
-                visited.add(SchemaUtil.normalizeUriKey(metaSchema));
-                ObjectSchema current = meta;
-                while (current != null) {
-                    String parent = current.getString("$schema");
-                    if (parent == null) break;
-                    SchemaDialect base = SchemaDialect.detect(parent);
-                    if (base != null) {
-                        dialect = base;
-                        break;
-                    }
-                    if (!visited.add(SchemaUtil.normalizeUriKey(parent))) {
-                        throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
-                                "cyclic custom metaschema dialect: " + parent,
-                                new PathSegment.Name(ps, "$schema"), resourceUri));
-                    }
-                    current = _resolveMetaSchema(parent, true, context, resourceUri, ps);
-                }
-            }
-            Map<String, Boolean> vocabulary = declaredVocabulary;
-            if (vocabulary == null && meta != null) vocabulary = meta.getVocabulary();
-            if (vocabulary != null) {
-                for (Map.Entry<String, Boolean> entry : vocabulary.entrySet()) {
-                    if (Boolean.TRUE.equals(entry.getValue()) && !VocabularyRegistry.isSupportedVocabulary(entry.getKey())) {
-                        throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
-                                "unsupported required vocabulary '" + entry.getKey() + "'",
-                                new PathSegment.Name(ps, declaredVocabulary != null ? "$vocabulary" : "$schema"), resourceUri));
-                    }
-                }
-            } else {
-                vocabulary = inheritedVocabulary;
+            if (metaSchema != null && !resourceRoot) {
+                throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_INVALID,
+                        "$schema is only allowed at the root of a schema resource",
+                        new PathSegment.Name(ps, "$schema"), resourceUri));
             }
 
-            // A resource root already has its resolved canonical URI.
-            String id = ps == PathSegment.Root.INSTANCE ? null : SchemaUtil.stripFragment(os.getId());
+            SchemaDialect declaredDialect = resourceRoot ? SchemaDialect.detect(metaSchema) : null;
+            SchemaDialect dialect = declaredDialect == null ? inheritedDialect : declaredDialect;
+            ObjectSchema meta = metaSchema != null && resourceRoot
+                    ? _resolveMetaSchema(metaSchema, declaredDialect == null, context, resourceUri, ps)
+                    : null;
+
+            // $vocabulary belongs to a meta-schema, not to an ordinary instance schema.
+            // A custom dialect obtains its vocabulary from the meta-schema referenced by $schema.
+            Map<String, Boolean> vocabulary = inheritedVocabulary;
+            if (resourceRoot && metaSchema != null) {
+                if (declaredDialect != null) {
+                    // Switching to a built-in dialect resets any enclosing custom vocabulary.
+                    vocabulary = null;
+                } else if (meta != null && meta.getVocabulary() != null) {
+                    vocabulary = meta.getVocabulary();
+                }
+            }
+
+            if (resourceRoot && meta != null) {
+                Map<String, Boolean> metaVocabulary = meta.getVocabulary();
+                if (metaVocabulary != null) {
+                    for (Map.Entry<String, Boolean> entry : metaVocabulary.entrySet()) {
+                        if (Boolean.TRUE.equals(entry.getValue())
+                                && !VocabularyRegistry.isSupportedVocabulary(entry.getKey())) {
+                            throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
+                                    "unsupported required vocabulary '" + entry.getKey() + "'",
+                                    new PathSegment.Name(ps, "$schema"), resourceUri));
+                        }
+                    }
+                }
+            }
             String ref = os.getString("$ref");
             if ((dialect == SchemaDialect.DRAFT_07 && ref != null) || id == null || id.isEmpty()) {
                 plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
