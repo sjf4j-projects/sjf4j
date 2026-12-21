@@ -15,14 +15,23 @@ class ModelPlannerTest {
     }
 
     @Test
-    void onlyRequiredNonNullableMembersBecomePojoFields() {
+    void closedObjectsWithAllRequiredNonNullableMembersBecomePojos() {
+        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"id\",\"name\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}}}");
+        assertEquals(POJO, model.kind);
+        assertEquals(Arrays.asList("id", "name"), new ArrayList<>(model.properties.keySet()));
+        assertEquals(STRING, model.properties.get("id").kind);
+        assertEquals(STRING, model.properties.get("name").kind);
+    }
+
+    @Test
+    void optionalMembersKeepTheWholeObjectDynamic() {
         ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"required\":[\"id\"],\"properties\":{"
-                + "\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},"
-                + "\"nullable\":{\"type\":[\"string\",\"null\"]}}}");
+                + "\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}}}");
         assertEquals(JOJO, model.kind);
-        assertEquals(Arrays.asList("id"), new ArrayList<>(model.properties.keySet()));
-        assertEquals(STRING, model.properties.get("id").kind);
+        assertTrue(model.properties.isEmpty());
     }
 
     @Test
@@ -35,15 +44,18 @@ class ModelPlannerTest {
     }
 
     @Test
-    void allOfUnionsRequiredNamesWhileAlternativesRequireEveryBranch() {
-        ModelPlan allOf = plan("{\"type\":\"object\",\"allOf\":["
-                + "{\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}},"
-                + "{\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}]}");
+    void allOfUnionsRequiredNamesAndAlternativesIntersectThem() {
+        ModelPlan allOf = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"id\",\"name\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},"
+                + "\"allOf\":[{\"required\":[\"id\"]},{\"required\":[\"name\"]}]}");
+        assertEquals(POJO, allOf.kind);
         assertEquals(Arrays.asList("id", "name"), new ArrayList<>(allOf.properties.keySet()));
 
         ModelPlan anyOf = plan("{\"anyOf\":["
                 + "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}},"
                 + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}]}");
+        assertEquals(JOJO, anyOf.kind);
         assertTrue(anyOf.properties.isEmpty());
     }
 
@@ -57,11 +69,11 @@ class ModelPlannerTest {
         assertEquals(POJO, model.kind);
         ModelPlan child = model.properties.get("child");
         assertEquals(JOJO, child.kind);
-        assertEquals(STRING, child.properties.get("id").kind);
+        assertTrue(child.properties.isEmpty());
     }
 
     @Test
-    void openObjectsAndNullableRootsRetainDynamicShape() {
+    void openAndNullableObjectsRetainDynamicShape() {
         ModelPlan open = plan("{\"type\":[\"object\",\"null\"],\"properties\":{"
                 + "\"name\":{\"type\":\"string\"}}}");
         assertEquals(JOJO, open.kind);
@@ -76,6 +88,16 @@ class ModelPlannerTest {
     }
 
     @Test
+    void recursiveOptionalEdgesRemainDynamic() {
+        ModelPlan model = plan("{\"$ref\":\"#/$defs/node\",\"$defs\":{"
+                + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"id\",\"next\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}}}");
+        assertEquals(JOJO, model.kind);
+        assertTrue(model.properties.isEmpty());
+    }
+
+    @Test
     void nullableScalarsAndListsRetainTheirJsonShapes() {
         assertSame(ModelPlan.NULLABLE_STRING, plan("{\"type\":[\"string\",\"null\"]}"));
         assertSame(ModelPlan.NULLABLE_BOOLEAN, plan("{\"type\":[\"boolean\",\"null\"]}"));
@@ -84,17 +106,6 @@ class ModelPlannerTest {
         assertEquals(LIST, list.kind);
         assertTrue(list.nullable);
         assertSame(ModelPlan.NULLABLE_NUMBER, list.item);
-    }
-
-    @Test
-    void recursiveOptionalEdgesRemainDynamic() {
-        ModelPlan model = plan("{\"$ref\":\"#/$defs/node\",\"$defs\":{"
-                + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"required\":[\"id\",\"next\"],\"properties\":{"
-                + "\"id\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}}}");
-        assertEquals(JOJO, model.kind);
-        assertEquals(STRING, model.properties.get("id").kind);
-        assertFalse(model.properties.containsKey("next"));
     }
 
     @Test

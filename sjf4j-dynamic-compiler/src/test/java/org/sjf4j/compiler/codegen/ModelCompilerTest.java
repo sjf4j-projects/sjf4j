@@ -66,10 +66,10 @@ class ModelCompilerTest {
             Class<?> type = loader.loadClass(root);
             assertEquals(type, value.getClass());
             assertTrue(value instanceof JsonObject);
-            assertEquals("a@example.com", type.getField("p0").get(value));
-            assertEquals("9007199254740993.0", type.getField("p1").get(value).toString());
-            assertEquals(java.util.Arrays.asList(true, false), type.getField("p2").get(value));
-            JsonObject open = (JsonObject) type.getField("p3").get(value);
+            assertEquals("a@example.com", value.getNode("name"));
+            assertEquals("9007199254740993.0", value.getNode("count").toString());
+            assertEquals(java.util.Arrays.asList(true, false), value.getNode("items"));
+            JsonObject open = (JsonObject) value.getNode("open");
             assertEquals("ok", open.getNode("label"));
             assertTrue(open.containsKey("nullable"));
             assertNull(open.getNode("nullable"));
@@ -142,7 +142,7 @@ class ModelCompilerTest {
             parser.beginDocument();
             JsonObject value = (JsonObject) read.invoke(null, parser);
             parser.endDocument();
-            assertEquals("ok", value.getClass().getField("p0").get(value));
+            assertEquals("ok", value.getNode("name"));
             assertTrue(value.containsKey("nullable"));
             assertTrue(value.containsKey("extra"));
             assertNull(value.getNode("extra"));
@@ -297,7 +297,7 @@ class ModelCompilerTest {
             Object parsed = read.invoke(null, parser);
             parser.endDocument();
             JsonObject jojo = (JsonObject) parsed;
-            assertEquals("root", model.getField("p0").get(parsed));
+            assertEquals("root", jojo.getNode("name"));
             assertTrue(jojo.getNode("next") instanceof Map);
             assertTrue(((java.util.List<?>) jojo.getNode("children")).get(0) instanceof Map);
         }
