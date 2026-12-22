@@ -4,6 +4,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.FastStringReader;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Numbers;
