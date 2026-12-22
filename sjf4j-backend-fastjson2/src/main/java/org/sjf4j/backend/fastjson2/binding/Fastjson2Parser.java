@@ -126,7 +126,7 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     private static boolean isJsonWhitespace(char ch) {
-        return ch == ' ' || ch == '\\n' || ch == '\\r' || ch == '\\t';
+        return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t';
     }
 
     @Override
