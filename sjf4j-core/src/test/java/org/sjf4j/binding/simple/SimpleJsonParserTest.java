@@ -10,6 +10,7 @@ import org.sjf4j.exception.BindingException;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -94,6 +95,40 @@ class SimpleJsonParserTest {
             assertFalse(parser.nextElement());
             parser.endDocument();
         }
+    }
+
+    @Test
+    void readsAndWritesWireValuesWithoutChangingTheirRepresentation() throws Exception {
+        String wire = "{ \"number\":123456789012345678901, \"decimal\":1.2300e+4,"
+                + " \"text\":\"雪\\uD83D\\uDE00\", \"array\":[-0,true,null] }";
+        String input = "{\"payload\": " + wire + "}";
+
+        WireValue value;
+        try (SimpleJsonParser parser = new SimpleJsonParser(input)) {
+            assertTrue(parser.beginObject());
+            assertEquals("payload", parser.nextName());
+            value = parser.readWireValue();
+            assertEquals(wire, value.toString());
+            assertNull(parser.nextName());
+            parser.endDocument();
+        }
+
+        StringWriter rootOutput = new StringWriter();
+        try (SimpleJsonGenerator generator = new SimpleJsonGenerator(null, rootOutput)) {
+            generator.writeWireValue(value);
+            generator.endDocument();
+        }
+        assertEquals(wire, rootOutput.toString());
+
+        StringWriter nestedOutput = new StringWriter();
+        try (SimpleJsonGenerator generator = new SimpleJsonGenerator(null, nestedOutput)) {
+            generator.beginObject();
+            generator.writeName("payload");
+            generator.writeWireValue(value);
+            generator.endObject();
+            generator.endDocument();
+        }
+        assertEquals("{\"payload\":" + wire + "}", nestedOutput.toString());
     }
 
     @Test
