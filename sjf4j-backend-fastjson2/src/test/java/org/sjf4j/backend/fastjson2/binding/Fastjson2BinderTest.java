@@ -584,6 +584,16 @@ class Fastjson2BinderTest {
         public int value = 1;
     }
 
+
+    @Test
+    void writesWireValueBytesToUtf8Output() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Fastjson2Generator generator = new Fastjson2Binder().createGenerator(output);
+        generator.writeWireValue(new WireValue("[\\"汉字\\"]".getBytes(StandardCharsets.UTF_8)));
+        generator.close();
+        assertEquals("[\\"汉字\\"]", new String(output.toByteArray(), StandardCharsets.UTF_8));
+    }
+
     @Test
     void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
