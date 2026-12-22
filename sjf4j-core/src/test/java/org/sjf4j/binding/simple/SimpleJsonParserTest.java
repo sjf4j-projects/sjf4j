@@ -56,7 +56,9 @@ class SimpleJsonParserTest {
 
     @Test
     void readsWireValuesAcrossInputBufferRefills() throws Exception {
-        String largeText = "x".repeat(20_000);
+        StringBuilder repeated = new StringBuilder(20_000);
+        for (int i = 0; i < 20_000; i++) repeated.append('x');
+        String largeText = repeated.toString();
         String wire = "[\"prefix\",\"" + largeText
                 + "\",{ \"nested\":[-0,1.23000000000000000001e-120,true,null]}]";
         String json = "{\"wire\": " + wire + ",\"tail\":false}";
