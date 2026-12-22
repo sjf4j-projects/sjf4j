@@ -130,7 +130,12 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeWireValue(WireValue value) {
-        writer.writeRaw(Asserts.notNull(value, "value").toBytes());
+        WireValue wireValue = Asserts.notNull(value, "value");
+        if (writer.isUTF8()) {
+            writer.writeRaw(wireValue.toBytes());
+        } else {
+            writer.writeRaw(wireValue.toString());
+        }
     }
 
     @Override
