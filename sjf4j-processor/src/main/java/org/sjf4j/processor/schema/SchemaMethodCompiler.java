@@ -70,11 +70,6 @@ final class SchemaMethodCompiler {
 
         TypeMirror parameterType = signature.getParameterTypes().get(0);
         boolean parserInput = context.types.isStreamingParser(parameterType);
-        if (!parserInput
-                && isWireValue(parameterType)) {
-            fail(generated, method, "@CompiledValidator cannot validate WireValue; it is not an OBNT node");
-            return null;
-        }
         if (parserInput && isResult) {
             fail(generated, method, "StreamingParser validator methods must return boolean or void");
             return null;
@@ -323,14 +318,6 @@ final class SchemaMethodCompiler {
                 : parameterType.toString();
     }
 
-
-    private boolean isWireValue(TypeMirror type) {
-        while (context.types.nodeKind(type).isOptional()) {
-            type = context.access.readOwnerType(type);
-        }
-        return context.types.nodeKind(type)
-                == org.sjf4j.processor.type.CompiledNodeKind.WIRE_VALUE;
-    }
 
     private void fail(GeneratedClass generated, Element method, String message) {
         context.error(method, message);
