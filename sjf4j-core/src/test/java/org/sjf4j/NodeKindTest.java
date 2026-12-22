@@ -82,7 +82,8 @@ class NodeKindTest {
         assertKinds(seen, JsonType.ARRAY, NodeKind.ARRAY_LIST, NodeKind.ARRAY_JSON_ARRAY, NodeKind.ARRAY_JAJO,
                 NodeKind.ARRAY_ARRAY, NodeKind.ARRAY_SET, NodeKind.ARRAY_EXTERNAL);
         assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN, NodeKind.MISSING,
-                NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE);
+                NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE,
+                NodeKind.WIRE_VALUE);
         assertEquals(EnumSet.allOf(NodeKind.class), seen);
     }
 
