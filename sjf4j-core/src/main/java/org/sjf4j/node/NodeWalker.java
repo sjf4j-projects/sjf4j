@@ -1658,10 +1658,10 @@ public final class NodeWalker {
         Asserts.notNull(key, "key");
         Asserts.notNull(computer, "computer");
         if (node instanceof Map) {
-            Map<String, T> map = (Map<String, T>) node;
-            T old = map.get(key);
+            Map<String, Object> map = (Map<String, Object>) node;
+            Object old = map.get(key);
             NodeKind.requireObnt(old);
-            if (old != null) return old;
+            if (old != null) return (T) old;
             T value = computer.apply(key);
             NodeKind.requireObnt(value);
             if (value != null) map.put(key, value);
@@ -1669,9 +1669,9 @@ public final class NodeWalker {
         }
         if (node instanceof JsonObject) {
             JsonObject object = (JsonObject) node;
-            T old = (T) object.getNode(key);
+            Object old = object.getNode(key);
             NodeKind.requireObnt(old);
-            if (old != null) return old;
+            if (old != null) return (T) old;
             T value = computer.apply(key);
             NodeKind.requireObnt(value);
             if (value != null) object.put(key, value);
@@ -1681,9 +1681,9 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
-                T old = (T) ti.externalNode.getInObject(node, key);
+                Object old = ti.externalNode.getInObject(node, key);
                 NodeKind.requireObnt(old);
-                if (old != null) return old;
+                if (old != null) return (T) old;
                 T newNode = computer.apply(key);
                 NodeKind.requireObnt(newNode);
                 if (newNode != null) ti.externalNode.putInObject(node, key, newNode);
@@ -1693,10 +1693,10 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
             if (propertyInfo != null) {
-                T old = propertyInfo.gettable ? (T) propertyInfo.invokeGetter(node) : null;
+                Object old = propertyInfo.gettable ? propertyInfo.invokeGetter(node) : null;
                 NodeKind.requireObnt(old);
                 if (old != null) {
-                    return old;
+                    return (T) old;
                 }
                 T newNode = computer.apply(key);
                 NodeKind.requireObnt(newNode);
