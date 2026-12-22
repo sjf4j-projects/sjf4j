@@ -1,6 +1,5 @@
 package org.sjf4j.patch;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeCreator;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.exception.PatchException;
@@ -130,7 +129,6 @@ public final class PatchOperation {
      * handlers may impose additional target-independent constraints.
      */
     public void validate() {
-        NodeKind.requireObnt(getValue());
         OperationRegistry.validatedHandler(this);
     }
 
@@ -162,7 +160,6 @@ public final class PatchOperation {
             }
             return null;
         }
-        NodeKind.requireObnt(value);
         return value;
     }
 
@@ -186,8 +183,6 @@ public final class PatchOperation {
      * @return the resulting root document
      */
     public Object apply(Object target) {
-        NodeKind.requireObnt(target);
-        NodeKind.requireObnt(getValue());
         return OperationRegistry.apply(target, this);
     }
 
