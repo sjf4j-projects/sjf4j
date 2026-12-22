@@ -35,7 +35,6 @@ public enum JsonType {
      * Use {@link #rawOf(Class)} for the default raw encoding shape.
      */
     public static JsonType of(Object node) {
-        NodeKind.requireObnt(node);
         NodeKind kind = NodeKind.of(node);
         JsonType shape = kind.jsonType();
         return shape != UNKNOWN ? shape : _resolveUnknownShape(node, kind);
@@ -72,9 +71,6 @@ public enum JsonType {
      */
     public static JsonType rawOf(Class<?> clazz) {
         NodeKind kind = NodeKind.plainOf(clazz);
-        if (kind.isWireValue()) {
-            throw new NodeException("WireValue is not an OBNT node; use Binding to read or write it");
-        }
         if (kind != NodeKind.UNKNOWN) return kind.jsonType();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
