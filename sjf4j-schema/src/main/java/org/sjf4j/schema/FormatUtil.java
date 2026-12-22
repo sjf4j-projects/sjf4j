@@ -8,6 +8,7 @@ import java.net.URI;
 
 final class FormatUtil {
 
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
     private static final IcuIdnaBridge ICU = IcuIdnaBridge.create();
 
     private FormatUtil() {
@@ -34,9 +35,8 @@ final class FormatUtil {
         }
         if (!_isValidIriUnicode(value)) return false;
         try {
-            // Internationalize only the host; the Java URI parser accepts
-            // Unicode in path/query/fragment. Authority grammar is common to
-            // RFC 3986 and RFC 3987, so reuse the same validation.
+            // Convert the internationalized host first, then percent-encode
+            // remaining Unicode so java.net.URI can validate URI structure.
             String normalized = _encodeIriUnicode(convertIriToAscii(value));
             if (_isEmptyAuthorityAndPath(normalized, requireAbsolute)) return true;
             return _validateParsedUri(new URI(normalized), requireAbsolute, true);
@@ -62,23 +62,20 @@ final class FormatUtil {
                 fragment = true;
                 query = false;
                 i++;
-                continue;
-            }
-            if (ch == '?' && !fragment) {
+            } else if (ch == '?' && !fragment) {
                 query = true;
                 i++;
-                continue;
-            }
-
-            int cp = value.codePointAt(i);
-            if (cp > 0x7f) {
+            } else if (ch < 0x80) {
+                i++;
+            } else {
+                int cp = value.codePointAt(i);
                 if (_isIPrivate(cp)) {
                     if (!query) return false;
                 } else if (!_isUcsChar(cp)) {
                     return false;
                 }
+                i += Character.charCount(cp);
             }
-            i += Character.charCount(cp);
         }
         return true;
     }
@@ -93,44 +90,40 @@ final class FormatUtil {
         for (int i = 0; i < value.length();) {
             int cp = value.codePointAt(i);
             int count = Character.charCount(cp);
-            if (cp <= 0x7f) {
-                if (result != null) result.append(value, i, i + count);
+            if (cp < 0x80) {
+                if (result != null) result.append((char) cp);
             } else {
                 if (result == null) {
                     result = new StringBuilder(value.length() + 16);
                     result.append(value, 0, i);
                 }
-                if (cp <= 0x7ff) {
-                    result.append('%');
-                    _appendHexByte(result, 0xC0 | (cp >> 6));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | (cp & 0x3F));
-                } else if (cp <= 0xffff) {
-                    result.append('%');
-                    _appendHexByte(result, 0xE0 | (cp >> 12));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | ((cp >> 6) & 0x3F));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | (cp & 0x3F));
-                } else {
-                    result.append('%');
-                    _appendHexByte(result, 0xF0 | (cp >> 18));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | ((cp >> 12) & 0x3F));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | ((cp >> 6) & 0x3F));
-                    result.append('%');
-                    _appendHexByte(result, 0x80 | (cp & 0x3F));
-                }
+                _appendUtf8PercentEncoded(result, cp);
             }
             i += count;
         }
         return result == null ? value : result.toString();
     }
 
-    private static void _appendHexByte(StringBuilder result, int value) {
-        result.append("0123456789ABCDEF".charAt((value >> 4) & 0x0F))
-                .append("0123456789ABCDEF".charAt(value & 0x0F));
+    private static void _appendUtf8PercentEncoded(StringBuilder result, int cp) {
+        if (cp <= 0x7FF) {
+            _appendPercentByte(result, 0xC0 | (cp >> 6));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        } else if (cp <= 0xFFFF) {
+            _appendPercentByte(result, 0xE0 | (cp >> 12));
+            _appendPercentByte(result, 0x80 | ((cp >> 6) & 0x3F));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        } else {
+            _appendPercentByte(result, 0xF0 | (cp >> 18));
+            _appendPercentByte(result, 0x80 | ((cp >> 12) & 0x3F));
+            _appendPercentByte(result, 0x80 | ((cp >> 6) & 0x3F));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        }
+    }
+
+    private static void _appendPercentByte(StringBuilder result, int value) {
+        result.append('%')
+                .append(HEX[(value >> 4) & 0x0F])
+                .append(HEX[value & 0x0F]);
     }
 
     /** RFC 3987 UCSCHAR ranges (Appendix A), excluding private-use code points. */
@@ -138,27 +131,14 @@ final class FormatUtil {
         return (cp >= 0xA0 && cp <= 0xD7FF)
                 || (cp >= 0xF900 && cp <= 0xFDCF)
                 || (cp >= 0xFDF0 && cp <= 0xFFEF)
-                || (cp >= 0x10000 && cp <= 0x1FFFD)
-                || (cp >= 0x20000 && cp <= 0x2FFFD)
-                || (cp >= 0x30000 && cp <= 0x3FFFD)
-                || (cp >= 0x40000 && cp <= 0x4FFFD)
-                || (cp >= 0x50000 && cp <= 0x5FFFD)
-                || (cp >= 0x60000 && cp <= 0x6FFFD)
-                || (cp >= 0x70000 && cp <= 0x7FFFD)
-                || (cp >= 0x80000 && cp <= 0x8FFFD)
-                || (cp >= 0x90000 && cp <= 0x9FFFD)
-                || (cp >= 0xA0000 && cp <= 0xAFFFD)
-                || (cp >= 0xB0000 && cp <= 0xBFFFD)
-                || (cp >= 0xC0000 && cp <= 0xCFFFD)
-                || (cp >= 0xD0000 && cp <= 0xDFFFD)
+                || (cp >= 0x10000 && cp <= 0xDFFFD && (cp & 0xFFFF) <= 0xFFFD)
                 || (cp >= 0xE1000 && cp <= 0xEFFFD);
     }
 
     /** RFC 3987 IPRIVATE ranges, valid only in the query component. */
     private static boolean _isIPrivate(int cp) {
         return (cp >= 0xE000 && cp <= 0xF8FF)
-                || (cp >= 0xF0000 && cp <= 0xFFFFD)
-                || (cp >= 0x100000 && cp <= 0x10FFFD);
+                || (cp >= 0xF0000 && cp <= 0x10FFFD && (cp & 0xFFFF) <= 0xFFFD);
     }
 
     static boolean validateUri(String value) {
