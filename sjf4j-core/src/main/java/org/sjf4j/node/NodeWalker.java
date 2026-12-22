@@ -636,6 +636,7 @@ public final class NodeWalker {
                     @Override
                     public Map.Entry<String, Object> next() {
                         Map.Entry<String, Object> entry = iterator.next();
+                        NodeKind.requireObnt(entry.getValue());
                         return new Map.Entry<String, Object>() {
                             @Override
                             public String getKey() {
