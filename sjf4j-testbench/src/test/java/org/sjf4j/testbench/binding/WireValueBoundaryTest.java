@@ -150,5 +150,15 @@ class WireValueBoundaryTest {
         assertThrows(NodeException.class, () -> Patches.diff(WIRE, new JsonObject()));
         assertThrows(NodeException.class, () -> Patches.merge(new JsonObject(), WIRE));
         assertThrows(NodeException.class, () -> Patches.mergeIndexed(new JsonObject(), WIRE, true, false));
+
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("wire", WIRE);
+        assertThrows(NodeException.class, () -> Patches.diff(nested, new JsonObject()));
+        assertThrows(NodeException.class, () -> Patches.merge(new JsonObject(), nested));
+
+        JsonPatch removeNested = new JsonPatch();
+        removeNested.add(new PatchOperation(PatchOperation.STD_REMOVE,
+                JsonPointer.parse("/wire"), null, null));
+        assertThrows(NodeException.class, () -> removeNested.apply(nested));
     }
 }
