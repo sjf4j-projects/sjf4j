@@ -2,6 +2,7 @@ package org.sjf4j.backend.snake.binding;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
+import org.sjf4j.exception.BindingException;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -198,5 +199,12 @@ class SnakeGeneratorTest {
         SnakeParser parser = binder.createParser(yaml);
         parser.beginDocument();
         return parser;
+    }
+
+    @Test
+    void rejectsRawJsonValuesForYamlBackend() throws Exception {
+        SnakeGenerator generator = new SnakeBinder().createGenerator(new StringWriter());
+        assertThrows(BindingException.class, () -> generator.writeRawValue("{}"));
+        generator.close();
     }
 }
