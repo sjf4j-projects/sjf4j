@@ -32,6 +32,19 @@ class WireValueBoundaryTest {
     private static final WireValue WIRE = new WireValue("{ \"opaque\" : [1, true] }");
 
     @Test
+    void bindingStillWritesWireValueInsideJsonContainers() {
+        org.sjf4j.binding.simple.SimpleJsonBinder binder =
+                new org.sjf4j.binding.simple.SimpleJsonBinder();
+        JsonObject object = new JsonObject();
+        object.put("wire", WIRE);
+        org.sjf4j.JsonArray array = new org.sjf4j.JsonArray();
+        array.add(WIRE);
+
+        assertEquals("{\"wire\":{ \"opaque\" : [1, true] }}", binder.writeNodeAsString(object));
+        assertEquals("[{ \"opaque\" : [1, true] }]", binder.writeNodeAsString(array));
+    }
+
+    @Test
     void nodeMapperOnlyAllowsWireValueIdentityCopy() {
         assertSame(WIRE, NodeMapper.copy(WIRE));
         Map<String, Object> containingWire = new LinkedHashMap<>();
