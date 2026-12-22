@@ -80,6 +80,21 @@ class WireValueBoundaryTest {
         assertThrows(NodeException.class, () -> NodeWalker.getInArray(WIRE, 0));
         assertThrows(NodeException.class, () -> NodeWalker.putInObject(new JsonObject(), "wire", WIRE));
         assertThrows(NodeException.class, () -> NodeWalker.addInArray(new ArrayList<>(), WIRE));
+
+        assertThrows(NodeException.class, () -> NodeWalker.putInObject(object, "wire", "replacement"));
+        assertSame(WIRE, object.get("wire"));
+        assertThrows(NodeException.class, () -> NodeWalker.removeInObject(object, "wire"));
+        assertSame(WIRE, object.get("wire"));
+        assertThrows(NodeException.class, () -> NodeWalker.computeIfAbsentInObject(
+                object, "wire", key -> "replacement"));
+        assertThrows(NodeException.class, () -> NodeWalker.computeIfAbsentInObject(
+                new LinkedHashMap<String, Object>(), "new", key -> WIRE));
+
+        assertThrows(NodeException.class, () -> NodeWalker.setInArray(array, 0, "replacement"));
+        assertSame(WIRE, array.get(0));
+        assertThrows(NodeException.class, () -> NodeWalker.removeInArray(array, 0));
+        assertSame(WIRE, array.get(0));
+
         assertThrows(NodeException.class, () -> NodeWalker.equals(WIRE, WIRE, NodeConfig.DEFAULT));
         assertThrows(NodeException.class, () -> NodeWalker.hash(WIRE, NodeConfig.DEFAULT));
         assertThrows(NodeException.class, () -> NodeWalker.inspect(WIRE, NodeConfig.DEFAULT));
