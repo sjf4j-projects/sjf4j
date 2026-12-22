@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONWriter;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;

@@ -5,6 +5,7 @@ import jakarta.json.stream.JsonGenerator;
 import jakarta.json.stream.JsonParser;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
