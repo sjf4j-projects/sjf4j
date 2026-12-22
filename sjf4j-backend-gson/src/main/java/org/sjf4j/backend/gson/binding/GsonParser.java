@@ -30,6 +30,12 @@ public final class GsonParser extends StreamingParser {
         this(reader, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param reader the Gson reader
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public GsonParser(JsonReader reader, boolean exactNumbers) {
         super(Backend.GSON, exactNumbers);
         this.reader = Asserts.notNull(reader, "reader");

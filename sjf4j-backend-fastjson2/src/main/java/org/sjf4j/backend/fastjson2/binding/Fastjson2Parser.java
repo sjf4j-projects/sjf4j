@@ -35,6 +35,12 @@ public final class Fastjson2Parser extends StreamingParser {
         this(reader, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param reader the Fastjson2 reader
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public Fastjson2Parser(JSONReader reader, boolean exactNumbers) {
         super(Backend.FASTJSON2, exactNumbers);
         this.reader = Asserts.notNull(reader, "reader");
