@@ -80,6 +80,21 @@ class SimpleJsonParserTest {
     }
 
     @Test
+    void readsWireValuesFromArrayElementsAndContinuesTraversal() throws Exception {
+        String wire = "{ \"items\" : [1, 2, {\"ok\":true}] }";
+        try (SimpleJsonParser parser = new SimpleJsonParser("[0, " + wire + ", 2]")) {
+            assertTrue(parser.beginArray());
+            assertEquals(0, parser.readIntValue());
+            assertTrue(parser.nextElement());
+            assertEquals(wire, parser.readWireValue().toString());
+            assertTrue(parser.nextElement());
+            assertEquals(2, parser.readIntValue());
+            assertFalse(parser.nextElement());
+            parser.endDocument();
+        }
+    }
+
+    @Test
     void readsRootScalarWireValuesExactly() throws Exception {
         for (String json : new String[]{"null", "-0", "1.2300e+12", "\"escaped\\ntext\"",
                 "\"\\u96ea\\uD83D\\uDE00\""}) {
