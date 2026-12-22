@@ -1953,6 +1953,7 @@ public final class NodeMapper {
         for (PropertyInfo property : pojoInfo.gettableProperties) {
             String name = property.name;
             Object value = property.invokeGetter(source);
+            NodeKind.requireObnt(value);
             PathSegment cps = new PathSegment.Name(ps, name);
             int argIdx = ci.getArgIndexOrAlias(name);
             if (argIdx >= 0) {
