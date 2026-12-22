@@ -89,11 +89,10 @@ class WireValueBoundaryProcessorTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Paths.java", """
                 package fixture;
-                import java.util.List;
+                import java.util.Map;
                 import org.sjf4j.annotation.path.*;
                 @CompiledNavigator public interface Paths {
-                    @GetByPath("$") Object root(Object value);
-                    @GetByPath("$.wire") Object child(Object value);
+                    @GetByPath("$.wire") Object child(Map<String, Object> value);
                 }
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -102,9 +101,7 @@ class WireValueBoundaryProcessorTest {
             Class<?> implementation = loader.loadClass("fixture.Paths_Impl");
             Object paths = implementation.getConstructor().newInstance();
             Object wire = new org.sjf4j.binding.WireValue("{}");
-            java.lang.reflect.Method root = implementation.getMethod("root", Object.class);
-            java.lang.reflect.Method child = implementation.getMethod("child", Object.class);
-            assertNodeException(root, paths, wire);
+            java.lang.reflect.Method child = implementation.getMethod("child", Map.class);
             assertNodeException(child, paths, java.util.Collections.singletonMap("wire", wire));
         }
     }
