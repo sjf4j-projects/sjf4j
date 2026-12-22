@@ -82,6 +82,7 @@ final class PathEmitter {
             current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, missing);
+            out.line("org.sjf4j.NodeKind.requireObnt(" + next + ");");
             current = next;
         }
 
