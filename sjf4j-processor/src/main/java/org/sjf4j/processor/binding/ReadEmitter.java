@@ -420,7 +420,7 @@ final class ReadEmitter {
                 value.oneOfKey(), cursor.nativeOnly() && cursor.packedNames() ? packedNameGuardField() : null);
         out.beginBlock("if (nameIndex == 0)");
         String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", TypePlan.Kind.RUNTIME, exactNumbers)
-                : cursor.readRaw("parser", readConfig());
+                : cursor.readRaw("parser");
         out.line("Object discriminator = " + raw + ";");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
@@ -743,7 +743,7 @@ final class ReadEmitter {
         out.line("org.sjf4j.InternalAccess.dynamicMembers(value, dynamic);");
         out.endBlock();
         String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", TypePlan.Kind.RUNTIME, exactNumbers)
-                : cursor.readRaw("parser", readConfig());
+                : cursor.readRaw("parser");
         out.line("dynamic.put(unknownName, " + raw + ");");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
         return true;

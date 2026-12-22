@@ -134,7 +134,7 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
         Reader protectedInput = new FilterReader(input) {
             @Override public void close() { /* Caller owns input. */ }
         };
-        return new Fastjson2Parser(JSONReader.of(protectedInput, readerContext));
+        return new Fastjson2Parser(JSONReader.of(protectedInput, readerContext), config.exactNumbers);
     }
 
     @Override
@@ -143,13 +143,13 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
         InputStream protectedInput = new FilterInputStream(input) {
             @Override public void close() { /* Caller owns input. */ }
         };
-        return new Fastjson2Parser(JSONReader.of(protectedInput, StandardCharsets.UTF_8, readerContext));
+        return new Fastjson2Parser(JSONReader.of(protectedInput, StandardCharsets.UTF_8, readerContext), config.exactNumbers);
     }
 
     @Override
     public Fastjson2Parser createParser(String input) throws IOException {
         Asserts.notNull(input, "input");
-        return new Fastjson2Parser(JSONReader.of(input, readerContext));
+        return new Fastjson2Parser(JSONReader.of(input, readerContext), config.exactNumbers)
     }
 
     @Override

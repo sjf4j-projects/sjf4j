@@ -117,20 +117,28 @@ class ExactNumbersBackendTest {
     }
 
     @Test
-    void precisionCanBeSelectedForEachValueWithoutParserState() throws Exception {
-        String json = "[1.25," + DECIMAL + "," + DOCUMENT + ",[1.25],1.25,null]";
-        for (Binder<?, ?> binder : backends(NodeConfig.DEFAULT)) {
-            // Fastjson2 uses a native reader-wide feature instead of a per-value API.
-            if (binder instanceof Fastjson2Binder) continue;
+    void rawReadsUseTheBinderNumericPolicy() throws Exception {
+        String json = "[{\"n\":" + DECIMAL + "},[" + DECIMAL + "]]";
+        for (Binder<?, ?> binder : backends(NodeConfig.EXACT_NUMBERS)) {
             try (StreamingParser parser = binder.createParser(json)) {
                 parser.beginDocument();
                 assertTrue(parser.beginArray());
-                assertEquals(1.25d, parser.readNumber());
-                assertDecimal(DECIMAL, parser.readNumberExact());
-                checkRaw(parser.readRawObject(NodeConfig.EXACT_NUMBERS));
-                assertEquals(List.of(1.25d), parser.readRawArray(NodeConfig.DEFAULT));
-                assertEquals(1.25d, parser.readNumber());
-                assertNull(parser.readNumberExact());
+                Map<?, ?> object = (Map<?, ?>) parser.readRaw();
+                assertDecimal(DECIMAL, object.get("n"));
+                List<?> array = parser.readRawArray();
+                assertDecimal(DECIMAL, array.get(0));
+                assertFalse(parser.nextElement());
+                parser.endDocument();
+            }
+        }
+        for (Binder<?, ?> binder : backends(NodeConfig.DEFAULT)) {
+            try (StreamingParser parser = binder.createParser(json)) {
+                parser.beginDocument();
+                assertTrue(parser.beginArray());
+                Map<?, ?> object = (Map<?, ?>) parser.readRaw();
+                assertInstanceOf(Double.class, object.get("n"));
+                List<?> array = parser.readRawArray();
+                assertInstanceOf(Double.class, array.get(0));
                 assertFalse(parser.nextElement());
                 parser.endDocument();
             }

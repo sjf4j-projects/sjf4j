@@ -35,14 +35,14 @@ class Jackson2ParserTest {
     void exactNumbersAfterTokenLookahead() throws Exception {
         String literal = "0.123456789123456789";
         java.math.BigDecimal expected = new java.math.BigDecimal(literal);
-        Jackson2Binder binder = new Jackson2Binder();
+        Jackson2Binder binder = new Jackson2Binder(NodeConfig.EXACT_NUMBERS);
         for (boolean utf8 : new boolean[]{false, true}) {
             for (boolean raw : new boolean[]{false, true}) {
                 try (Jackson2Parser parser = utf8
                         ? binder.createParser(literal.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                         : binder.createParser(literal)) {
                     assertEquals(JsonType.NUMBER, parser.peek());
-                    assertEquals(expected, raw ? parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS)
+                    assertEquals(expected, raw ? parser.readRaw()
                             : parser.readNumberExact());
                     parser.endDocument();
                 }
@@ -62,9 +62,9 @@ class Jackson2ParserTest {
             assertTrue(reader.nextElement());
             assertEquals("Ada", reader.readString());
             assertTrue(reader.nextElement());
-            assertEquals(2, ((Map<?, ?>) reader.readRaw(NodeConfig.DEFAULT)).get("id"));
+            assertEquals(2, ((Map<?, ?>) reader.readRaw()).get("id"));
             assertTrue(reader.nextElement());
-            assertEquals(Arrays.asList(true, null), reader.readRaw(NodeConfig.DEFAULT));
+            assertEquals(Arrays.asList(true, null), reader.readRaw());
             assertFalse(reader.nextElement());
             reader.endDocument();
         }
@@ -324,7 +324,7 @@ class Jackson2ParserTest {
                 "{\"text\":\"Ada\",\"number\":7,\"enabled\":true,\"empty\":null,"
                         + "\"nested\":{\"first\":\"one\"},\"items\":[false,{\"second\":2}]}");
             try {
-                Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
+                Map<?, ?> value = (Map<?, ?>) parser.readRaw();
 
                 assertEquals(LinkedHashMap.class, value.getClass());
                 assertEquals(Arrays.asList("text", "number", "enabled", "empty", "nested", "items"),
@@ -350,7 +350,7 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("");
             try {
-                assertThrows(IOException.class, () -> parser.readRaw(NodeConfig.DEFAULT));
+                assertThrows(IOException.class, () -> parser.readRaw());
 
             } finally {
                 parser.close();
@@ -461,12 +461,12 @@ class Jackson2ParserTest {
         try {
             assertTrue(parser.beginArray());
             assertEquals(JsonType.OBJECT, parser.peek());
-            Map<String, Object> object = parser.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> object = parser.readRawObject();
             assertEquals(LinkedHashMap.class, object.getClass());
             assertEquals(7, object.get("id"));
             assertEquals(ArrayList.class, object.get("list").getClass());
             assertTrue(parser.nextElement());
-            List<Object> array = parser.readRawArray(NodeConfig.DEFAULT);
+            List<Object> array = parser.readRawArray();
             assertEquals(ArrayList.class, array.getClass());
             assertEquals(LinkedHashMap.class, array.get(1).getClass());
             assertFalse(parser.nextElement());
@@ -478,8 +478,8 @@ class Jackson2ParserTest {
         Jackson2Parser nullParser = parser("[null,null]");
         try {
             assertTrue(nullParser.beginArray());
-            assertNull(nullParser.readRawObject(NodeConfig.DEFAULT));
-            assertNull(nullParser.readRawArray(NodeConfig.DEFAULT));
+            assertNull(nullParser.readRawObject());
+            assertNull(nullParser.readRawArray());
             assertFalse(nullParser.nextElement());
             nullParser.endDocument();
         } finally {
@@ -488,7 +488,7 @@ class Jackson2ParserTest {
 
         Jackson2Parser mismatch = parser("[]");
         try {
-            assertThrows(BindingException.class, () -> mismatch.readRawObject(NodeConfig.DEFAULT));
+            assertThrows(BindingException.class, () -> mismatch.readRawObject());
         } finally {
             mismatch.close();
         }
@@ -515,7 +515,7 @@ class Jackson2ParserTest {
             arrayJson.append(']');
 
             try (Jackson2Parser p = parser(objectJson.toString())) {
-                Map<String, Object> value = p.readRawObject(NodeConfig.DEFAULT);
+                Map<String, Object> value = p.readRawObject();
                 assertEquals(LinkedHashMap.class, value.getClass());
                 assertEquals(expectedObject, value);
                 assertEquals(new ArrayList<>(expectedObject.keySet()),
@@ -523,7 +523,7 @@ class Jackson2ParserTest {
                 p.endDocument();
             }
             try (Jackson2Parser p = parser(arrayJson.toString())) {
-                List<Object> value = p.readRawArray(NodeConfig.DEFAULT);
+                List<Object> value = p.readRawArray();
                 assertEquals(ArrayList.class, value.getClass());
                 assertEquals(expectedArray, value);
                 p.endDocument();
@@ -531,7 +531,7 @@ class Jackson2ParserTest {
         }
 
         try (Jackson2Parser p = parser("{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"a\":6,\"f\":[null,{\"ok\":true}]}")) {
-            Map<String, Object> value = p.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> value = p.readRawObject();
             assertEquals(Arrays.asList("a", "b", "c", "d", "e", "f"),
                     new ArrayList<>(value.keySet()));
             assertEquals(6, value.get("a"));
@@ -587,10 +587,10 @@ class Jackson2ParserTest {
                 assertTrue(parser.beginArray());
 
                 assertTrue(parser.nextElement());
-                assertNull(parser.readRaw(NodeConfig.DEFAULT));
+                assertNull(parser.readRaw());
 
                 assertTrue(parser.nextElement());
-                Map<?, ?> object = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
+                Map<?, ?> object = (Map<?, ?>) parser.readRaw();
                 assertEquals(LinkedHashMap.class, object.getClass());
                 List<?> nested = (List<?>) object.get("a");
                 assertEquals(3, nested.size());
@@ -599,10 +599,10 @@ class Jackson2ParserTest {
                 assertNull(((Map<?, ?>) nested.get(2)).get("b"));
 
                 assertTrue(parser.nextElement());
-                assertEquals(Arrays.asList("x", 2), parser.readRaw(NodeConfig.DEFAULT));
+                assertEquals(Arrays.asList("x", 2), parser.readRaw());
 
                 assertTrue(parser.nextElement());
-                assertEquals(false, parser.readRaw(NodeConfig.DEFAULT));
+                assertEquals(false, parser.readRaw());
 
                 assertFalse(parser.nextElement());
                 parser.endDocument();

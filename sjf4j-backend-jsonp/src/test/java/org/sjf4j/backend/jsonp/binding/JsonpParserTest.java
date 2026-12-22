@@ -152,7 +152,7 @@ class JsonpParserTest {
                         + "\"nested\":{\"first\":\"one\"},\"items\":[false,{\"second\":2}]}");
             try {
 
-                Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
+                Map<?, ?> value = (Map<?, ?>) parser.readRaw();
 
                 assertEquals(LinkedHashMap.class, value.getClass());
                 assertEquals(Arrays.asList("text", "number", "large", "decimal", "enabled", "empty", "nested", "items"),
@@ -322,7 +322,7 @@ class JsonpParserTest {
             arrayJson.append(']');
 
             try (JsonpParser p = parser(objectJson.toString())) {
-                Map<String, Object> result = p.readRawObject(NodeConfig.DEFAULT);
+                Map<String, Object> result = p.readRawObject();
                 assertEquals(LinkedHashMap.class, result.getClass());
                 assertEquals(size, result.size());
                 for (int i = 0; i < size; i++) {
@@ -332,7 +332,7 @@ class JsonpParserTest {
                 p.endDocument();
             }
             try (JsonpParser p = parser(arrayJson.toString())) {
-                List<Object> result = p.readRawArray(NodeConfig.DEFAULT);
+                List<Object> result = p.readRawArray();
                 assertEquals(ArrayList.class, result.getClass());
                 assertEquals(size, result.size());
                 for (int i = 0; i < size; i++) {
@@ -343,7 +343,7 @@ class JsonpParserTest {
         }
 
         try (JsonpParser p = parser("{\"a\":1,\"b\":2,\"c\":3,\"a\":4,\"d\":[null,{\"ok\":true}]}")) {
-            Map<String, Object> result = p.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> result = p.readRawObject();
             assertEquals(Arrays.asList("a", "b", "c", "d"),
                     new ArrayList<>(result.keySet()));
             assertEquals(4, ((Number) result.get("a")).intValue());

@@ -27,7 +27,7 @@ public final class SimpleJsonBinder extends Binder<SimpleJsonParser, SimpleJsonG
      */
     @Override
     public SimpleJsonParser createParser(Reader input) throws IOException {
-        return new SimpleJsonParser(input);
+        return new SimpleJsonParser(input, config.exactNumbers);
     }
 
     /**
@@ -35,7 +35,7 @@ public final class SimpleJsonBinder extends Binder<SimpleJsonParser, SimpleJsonG
      */
     @Override
     public SimpleJsonParser createParser(String input) throws IOException {
-        return new SimpleJsonParser(Asserts.notNull(input, "input"));
+        return new SimpleJsonParser(Asserts.notNull(input, "input"), config.exactNumbers);
     }
 
     /**

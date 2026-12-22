@@ -215,7 +215,7 @@ class LogicalCursorBackendTest {
         assertTrue(parser.beginArray());
         assertTrue(parser.nextElement());
         assertEquals(JsonType.OBJECT, parser.peek());
-        Map<String, Object> raw = parser.readRawObject(NodeConfig.DEFAULT);
+        Map<String, Object> raw = parser.readRawObject();
         assertInstanceOf(LinkedHashMap.class, raw);
         assertEquals(1, raw.get("n"));
         assertTrue(parser.nextElement());
@@ -226,7 +226,7 @@ class LogicalCursorBackendTest {
         assertEquals(JsonType.OBJECT, parser.peek());
         parser.skip();
         assertEquals("plain", parser.nextName());
-        List<Object> empty = parser.readRawArray(NodeConfig.DEFAULT);
+        List<Object> empty = parser.readRawArray();
         assertInstanceOf(ArrayList.class, empty);
         assertTrue(empty.isEmpty());
         assertEquals(1, parser.nextNameMatch(names, 1));
@@ -276,7 +276,7 @@ class LogicalCursorBackendTest {
         assertEquals("items", parser.nextName());
         assertTrue(parser.beginArray());
         assertTrue(parser.nextElement());
-        assertEquals(Map.of("n", 1), parser.readRawObject(NodeConfig.DEFAULT));
+        assertEquals(Map.of("n", 1), parser.readRawObject());
         assertTrue(parser.nextElement());
         assertTrue(parser.readIfNull());
         assertFalse(parser.nextElement());

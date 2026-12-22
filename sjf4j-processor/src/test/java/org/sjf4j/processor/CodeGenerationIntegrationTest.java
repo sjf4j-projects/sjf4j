@@ -27,8 +27,8 @@ class CodeGenerationIntegrationTest {
 
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("parser.readRaw(NodeConfig.DEFAULT)"), source);
-        assertFalse(source.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertTrue(source.contains("parser.readRaw()"), source);
+        assertFalse(source.contains("(Object) parser.readRaw()"), source);
         assertFalse(source.contains(
                 "StreamingIO.readNode(parser, Object.class"), source);
     }
@@ -49,7 +49,7 @@ class CodeGenerationIntegrationTest {
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(source.contains("Fastjson2NativeReadSupport.readRaw(nativeParser)"), source);
-        assertFalse(source.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertFalse(source.contains("(Object) parser.readRaw()"), source);
         assertFalse(source.contains("StreamingIO.readRaw(parser)"), source);
     }
 
@@ -68,9 +68,9 @@ class CodeGenerationIntegrationTest {
 
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertTrue(source.contains("parser.readRaw()"), source);
         assertFalse(source.contains(".nativeParser()"), source);
-        assertFalse(source.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertFalse(source.contains("(Object) parser.readRaw()"), source);
         assertFalse(source.contains("StreamingIO.readRaw(parser)"), source);
     }
 
@@ -90,7 +90,7 @@ class CodeGenerationIntegrationTest {
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(source.contains("Jackson2NativeReadSupport.readRaw(nativeParser, false)"), source);
-        assertFalse(source.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertFalse(source.contains("(Object) parser.readRaw()"), source);
         assertFalse(source.contains("StreamingIO.readRaw(parser)"), source);
     }
 

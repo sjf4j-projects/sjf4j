@@ -80,7 +80,7 @@ class StreamingParserDefaultMethodTest {
         public void skip() {}
 
         @Override
-        public Object readRaw(org.sjf4j.NodeConfig config) throws IOException { return null; }
+        public Object readRaw() throws IOException { return null; }
         public void close() {}
     }
 }

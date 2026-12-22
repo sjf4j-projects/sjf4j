@@ -1,7 +1,6 @@
 package org.sjf4j.backend.jackson2.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
@@ -55,7 +54,11 @@ public final class Jackson2Parser extends StreamingParser {
      * @param parser the Jackson 2 parser
      */
     public Jackson2Parser(JsonParser parser) {
-        super(Backend.JACKSON2);
+        this(parser, false);
+    }
+
+    public Jackson2Parser(JsonParser parser, boolean exactNumbers) {
+        super(Backend.JACKSON2, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
         // A caller may supply a parser already positioned on the first token.
         this.prefetched = parser.currentToken() != null;
@@ -565,24 +568,24 @@ public final class Jackson2Parser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
-        return _readRawCurrent(nextValue(), config.exactNumbers);
+    public Object readRaw() throws IOException {
+        return _readRawCurrent(nextValue());
     }
 
-    private Object _readRawCurrent(JsonToken current, boolean exactNumbers) throws IOException {
+    private Object _readRawCurrent(JsonToken current) throws IOException {
         if (current == null) {
             throw expected("raw node", null);
         }
         switch (current) {
             case START_OBJECT:
-                return _readRawObject(exactNumbers);
+                return _readRawObject();
             case START_ARRAY:
-                return _readRawArray(exactNumbers);
+                return _readRawArray();
             case VALUE_STRING:
                 return parser.getText();
             case VALUE_NUMBER_INT:
             case VALUE_NUMBER_FLOAT:
-                return exactNumbers ? parser.getNumberValueExact() : parser.getNumberValue();
+                return exactNumbers() ? parser.getNumberValueExact() : parser.getNumberValue();
             case VALUE_TRUE:
                 return Boolean.TRUE;
             case VALUE_FALSE:
@@ -595,39 +598,39 @@ public final class Jackson2Parser extends StreamingParser {
     }
 
     @Override
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
+    public Map<String, Object> readRawObject() throws IOException {
         JsonToken current = nextValue();
         if (current == JsonToken.VALUE_NULL) return null;
         if (current != JsonToken.START_OBJECT) {
             throw new BindingException("expected raw object or null, but was " + current);
         }
-        return _readRawObject(config.exactNumbers);
+        return _readRawObject();
     }
 
     @Override
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
+    public List<Object> readRawArray() throws IOException {
         JsonToken current = nextValue();
         if (current == JsonToken.VALUE_NULL) return null;
         if (current != JsonToken.START_ARRAY) {
             throw new BindingException("expected raw array or null, but was " + current);
         }
-        return _readRawArray(config.exactNumbers);
+        return _readRawArray();
     }
 
-    private Map<String, Object> _readRawObject(boolean exactNumbers) throws IOException {
+    private Map<String, Object> _readRawObject() throws IOException {
         Map<String, Object> value = new LinkedHashMap<>();
         String name;
         while ((name = parser.nextFieldName()) != null) {
-            value.put(name, _readRawCurrent(parser.nextToken(), exactNumbers));
+            value.put(name, _readRawCurrent(parser.nextToken()));
         }
         return value;
     }
 
-    private List<Object> _readRawArray(boolean exactNumbers) throws IOException {
+    private List<Object> _readRawArray() throws IOException {
         List<Object> value = new ArrayList<>();
         JsonToken token;
         while ((token = parser.nextToken()) != JsonToken.END_ARRAY) {
-            value.add(_readRawCurrent(token, exactNumbers));
+            value.add(_readRawCurrent(token));
         }
         return value;
     }

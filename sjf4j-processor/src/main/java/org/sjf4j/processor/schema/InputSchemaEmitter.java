@@ -195,7 +195,7 @@ final class InputSchemaEmitter {
 
     private void predicate(InputSchemaPlan plan) {
         String raw = locals.newName("raw");
-        line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        line("Object " + raw + " = parser.readRaw();");
         append(nodes.emitRoot(plan.check, SchemaValue.dynamic(), raw, strict, failure));
     }
 
@@ -217,7 +217,7 @@ final class InputSchemaEmitter {
         }
         open("else");
         // Match the generic predicate's parsing errors for unexpected scalar input.
-        line("if (" + type + ".isValue()) parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        line("if (" + type + ".isValue()) parser.readRaw();");
         line(fail(literal.diagnostic));
         close();
     }
