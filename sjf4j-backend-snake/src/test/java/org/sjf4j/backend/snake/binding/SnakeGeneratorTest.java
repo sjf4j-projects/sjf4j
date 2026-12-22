@@ -1,5 +1,6 @@
 package org.sjf4j.backend.snake.binding;
 
+import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.exception.BindingException;
@@ -204,7 +205,7 @@ class SnakeGeneratorTest {
     @Test
     void rejectsRawJsonValuesForYamlBackend() throws Exception {
         SnakeGenerator generator = new SnakeBinder().createGenerator(new StringWriter());
-        assertThrows(BindingException.class, () -> generator.writeRawValue("{}"));
+        assertThrows(BindingException.class, () -> generator.writeWireValue(new WireValue("{}")));
         generator.close();
     }
 }

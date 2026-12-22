@@ -1,5 +1,6 @@
 package org.sjf4j.backend.jackson2.binding;
 
+import org.sjf4j.binding.WireValue;
 import com.fasterxml.jackson.core.JsonFactory;
 import org.junit.jupiter.api.Test;
 
@@ -90,7 +91,7 @@ class Jackson2GeneratorTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Jackson2Generator rootGenerator = new Jackson2Binder(new JsonFactory()).createGenerator(root);
-        rootGenerator.writeRawValue("[1,{\"ok\":true}]");
+        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]"));
         rootGenerator.close();
         assertEquals("[1,{\"ok\":true}]", root.toString());
 
@@ -98,12 +99,12 @@ class Jackson2GeneratorTest {
         Jackson2Generator generator = new Jackson2Binder(new JsonFactory()).createGenerator(nested);
         generator.beginObject();
         generator.writeName("object", false);
-        generator.writeRawValue("{\"id\":1}");
+        generator.writeWireValue(new WireValue("{\"id\":1}"));
         generator.writeName("items", true);
         generator.beginArray();
-        generator.writeRawValue("true");
+        generator.writeWireValue(new WireValue("true"));
         generator.writeArraySeparator();
-        generator.writeRawValue("{\"x\":null}");
+        generator.writeWireValue(new WireValue("{\"x\":null}"));
         generator.endArray();
         generator.endObject();
         generator.close();
