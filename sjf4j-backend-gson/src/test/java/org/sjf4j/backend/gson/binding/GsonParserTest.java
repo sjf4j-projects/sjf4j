@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 
 import com.google.gson.stream.JsonReader;
 import org.junit.jupiter.api.Test;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
 

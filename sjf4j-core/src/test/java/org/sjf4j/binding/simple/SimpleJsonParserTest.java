@@ -3,7 +3,6 @@ package org.sjf4j.binding.simple;
 import org.sjf4j.JsonType;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
 

@@ -5,7 +5,6 @@ import org.sjf4j.JsonType;
 import jakarta.json.Json;
 import jakarta.json.stream.JsonParser;
 import org.junit.jupiter.api.Test;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
