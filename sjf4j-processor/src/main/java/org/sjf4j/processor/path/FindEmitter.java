@@ -93,7 +93,6 @@ final class FindEmitter {
     private void emitTraversal(JavaWriter out, FindPlan plan, NameAllocator names,
                                String root, String result, Map<FindPlan.Step, String> filters,
                                Map<FindPlan.Step, String> descendants) {
-        out.line("org.sjf4j.NodeKind.requireObnt(" + root + ");");
         String access = "null";
         if (plan.needsAccess) {
             access = names.newName("access");
