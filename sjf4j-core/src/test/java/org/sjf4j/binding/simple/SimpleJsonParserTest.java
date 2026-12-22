@@ -26,6 +26,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class SimpleJsonParserTest {
 
     @Test
+    void readsWireValuesFromContiguousInputWithoutMaterializingNodes() throws Exception {
+        String value = "{ \"large\":9223372036854775808123,\"decimal\":1234567890.1234567890123456789,"
+                + "\"text\":\"雪😀\" }";
+        String json = "{\"extension\":" + value + ",\"tail\":[-0,1e+100]}";
+        try (SimpleJsonParser parser = new SimpleJsonParser(json)) {
+            assertTrue(parser.beginObject());
+            assertEquals("extension", parser.nextName());
+            assertEquals(value, parser.readWireValue().toString());
+            assertEquals("tail", parser.nextName());
+            assertEquals("[-0,1e+100]", parser.readWireValue().toString());
+            assertNull(parser.nextName());
+            parser.endDocument();
+        }
+    }
+
+    @Test
     void readsUnescapedAndEscapedStringsAcrossInputBuffers() throws Exception {
         StringBuilder repeated = new StringBuilder();
         for (int i = 0; i < 8200; i++) repeated.append('x');
