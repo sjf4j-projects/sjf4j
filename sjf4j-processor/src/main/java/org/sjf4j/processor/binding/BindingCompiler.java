@@ -167,6 +167,7 @@ final class BindingCompiler {
         switch (value.kind()) {
             case OPTIONAL:
             case VALUE_CODEC:
+            case WIRE_VALUE:
             case ONE_OF:
             case JOJO:
             case JSON_OBJECT:
