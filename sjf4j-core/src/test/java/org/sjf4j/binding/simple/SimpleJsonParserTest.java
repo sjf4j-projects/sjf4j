@@ -624,9 +624,16 @@ class SimpleJsonParserTest {
         for (String value : invalidValues) {
             assertThrows(BindingException.class,
                     () -> new SimpleJsonParser(new StringReader(value)).readWireValue(), value);
-            assertThrows(BindingException.class,
-                    () -> new SimpleJsonParser(new StringReader("{\\"a\\":[" + value + "]}"))
-                            .beginObjectAndReadWireProperty(), value);
+            assertThrows(BindingException.class, () -> {
+                try (SimpleJsonParser parser = new SimpleJsonParser(
+                        new StringReader("{\\"a\\":[" + value + "]}"))) {
+                    assertTrue(parser.beginObject());
+                    assertEquals("a", parser.nextName());
+                    assertTrue(parser.beginArray());
+                    assertTrue(parser.nextElement());
+                    parser.readWireValue();
+                }
+            }, value);
         }
     }
 
