@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.binding.WireValue;
+import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.annotation.node.RawToValue;
