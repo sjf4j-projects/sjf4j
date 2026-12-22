@@ -388,8 +388,10 @@ public class JsonObject extends JsonContainer {
      * nested values retain their original references.
      */
     public Map<String, Object> toMap() {
-        for (PropertyInfo propertyInfo : pi == null ? new PropertyInfo[0] : pi.gettableProperties) {
-            NodeKind.requireObnt(propertyInfo.invokeGetter(this));
+        if (pi != null) {
+            for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                NodeKind.requireObnt(propertyInfo.invokeGetter(this));
+            }
         }
         if (dynamicMembers != null) {
             for (Object value : dynamicMembers.values()) NodeKind.requireObnt(value);
