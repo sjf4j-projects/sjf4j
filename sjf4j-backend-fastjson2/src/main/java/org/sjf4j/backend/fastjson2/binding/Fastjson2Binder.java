@@ -1,8 +1,8 @@
 package org.sjf4j.backend.fastjson2.binding;
 
 import com.alibaba.fastjson2.JSONReader;
-import com.alibaba.fastjson2.reader.ObjectReaderProvider;
 import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.reader.ObjectReaderProvider;
 import com.alibaba.fastjson2.writer.ObjectWriterProvider;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.Binder;
@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * JSON binder backed directly by Fastjson2's streaming reader and writer.
- * Each binder owns reader and writer contexts with AutoType disabled.
+ * Default binders use isolated reader and writer providers with AutoType disabled.
  * SJF4J controls JSON traversal and omission of null object members.
  */
 public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Generator> {
