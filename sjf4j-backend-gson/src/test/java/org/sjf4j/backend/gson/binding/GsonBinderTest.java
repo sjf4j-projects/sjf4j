@@ -316,7 +316,7 @@ class GsonBinderTest {
         GsonGenerator rootGenerator = new GsonBinder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
+        assertEquals("[\"汉字\",{\"ok\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         GsonGenerator generator = new GsonBinder().createGenerator(nested);
