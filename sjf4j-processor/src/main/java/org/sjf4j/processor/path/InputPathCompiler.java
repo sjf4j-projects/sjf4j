@@ -10,7 +10,6 @@ import org.sjf4j.processor.backend.BackendResolutionException;
 import org.sjf4j.processor.backend.BackendResolver;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.type.TypeCompiler;
-import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 
@@ -57,11 +56,6 @@ final class InputPathCompiler {
                 error(plan, generated, "Streaming input @FindByPath return List element type is not writable");
                 return null;
             }
-        }
-
-        if (isWireValue(target)) {
-            error(plan, generated, "Streaming input Navigator cannot return WireValue; it is not an OBNT node");
-            return null;
         }
 
         PathSegment[] segments = plan.input.path.segments();
@@ -137,13 +131,6 @@ final class InputPathCompiler {
         }
         return new InputPathPlan(plan.method, segments, descriptor, value, find,
                 plan.input.pathParameters, fallbackIndex, nodeSuffix, plan.allowFallback);
-    }
-
-    private boolean isWireValue(TypeMirror type) {
-        while (context.types.nodeKind(type).isOptional()) {
-            type = context.access.readOwnerType(type);
-        }
-        return context.types.nodeKind(type) == CompiledNodeKind.WIRE_VALUE;
     }
 
     private static boolean usesRoot(PathSegment segment) {
