@@ -1779,7 +1779,8 @@ public final class NodeWalker {
         if (node instanceof JsonArray) {
             JsonArray ja = (JsonArray) node;
             if (ja.containsIndex(idx)) {
-                Object old = ja.getNode(idx);
+                int normalized = idx < 0 ? ja.size() + idx : idx;
+                Object old = ja.getNode(normalized);
                 NodeKind.requireObnt(old);
                 ja.set(idx, value);
                 return old;
@@ -1950,7 +1951,8 @@ public final class NodeWalker {
         }
         if (node instanceof JsonArray) {
             JsonArray array = (JsonArray) node;
-            Object old = array.getNode(idx);
+            int normalized = idx < 0 ? array.size() + idx : idx;
+            Object old = array.getNode(normalized);
             NodeKind.requireObnt(old);
             array.remove(idx);
             return old;
