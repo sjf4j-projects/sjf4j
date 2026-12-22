@@ -57,6 +57,12 @@ public final class Jackson2Parser extends StreamingParser {
         this(parser, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param parser the Jackson 2 parser
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public Jackson2Parser(JsonParser parser, boolean exactNumbers) {
         super(Backend.JACKSON2, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
