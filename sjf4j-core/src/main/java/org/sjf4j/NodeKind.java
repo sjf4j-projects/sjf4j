@@ -144,8 +144,6 @@ public enum NodeKind {
         Asserts.notNull(clazz, "clazz");
         if (clazz == Object.class) {
             return UNKNOWN;
-        } else if (clazz == WireValue.class) {
-            return WIRE_VALUE;
         } else if (clazz == String.class) {
             return VALUE_STRING;
         } else if (clazz == Boolean.class) {
@@ -184,6 +182,8 @@ public enum NodeKind {
             return VALUE_STRING_ENUM;
         } else if (clazz == Void.class) {
             return VALUE_NULL;
+        } else if (clazz == WireValue.class) {
+            return WIRE_VALUE;
         }
         return UNKNOWN;
     }
