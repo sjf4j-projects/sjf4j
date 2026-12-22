@@ -30,6 +30,8 @@ public final class TypePlan {
         BIG_INTEGER,
         BIG_DECIMAL,
         ENUM,
+        /** Pre-serialized JSON payload; passed directly to the streaming parser/generator. */
+        WIRE_VALUE,
         OPTIONAL,
         VALUE_CODEC,
         /** Read dispatches by JSON type or discriminator; write dispatches by class. */

@@ -306,6 +306,9 @@ public final class TypeCompiler {
         }
 
         switch (nodeKind) {
+            case WIRE_VALUE:
+                return TypePlan.Kind.WIRE_VALUE;
+
             case OPTIONAL:
             case OPTIONAL_INT:
             case OPTIONAL_LONG:

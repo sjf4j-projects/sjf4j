@@ -355,6 +355,19 @@ final class WriteEmitter {
     /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
     private void emitValue(JavaWriter out, TypePlan value, String expression, String generator,
                            String nativeGenerator, String item, NativeWriteOperations cursor, boolean knownNonNull) {
+        if (value.kind() == TypePlan.Kind.WIRE_VALUE) {
+            if (knownNonNull) {
+                out.line(generator + ".writeWireValue(" + expression + ");");
+            } else {
+                out.beginBlock("if (" + expression + " == null)");
+                cursor.writeNull(out, generator);
+                out.endBlock(" else {");
+                out.indent();
+                out.line(generator + ".writeWireValue(" + expression + ");");
+                out.endBlock();
+            }
+            return;
+        }
         if (value.kind() == TypePlan.Kind.OPTIONAL) {
             emitHelperCall(out, value, expression, generator, nativeGenerator, cursor);
             return;

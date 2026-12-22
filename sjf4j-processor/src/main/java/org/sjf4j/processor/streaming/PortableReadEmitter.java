@@ -96,6 +96,9 @@ public final class PortableReadEmitter {
         if (scalar != null) return scalarRead(parser, scalar, value.primitive());
 
         switch (value.kind()) {
+            case WIRE_VALUE:
+                return parser + ".readWireValue()";
+
             case VALUE_CODEC:
                 Scalar rawScalar = value.codecRawScalar();
                 String info = names.field(value, "valueInfo",
