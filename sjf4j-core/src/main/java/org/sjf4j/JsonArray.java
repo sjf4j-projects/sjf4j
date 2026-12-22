@@ -153,6 +153,7 @@ public class JsonArray extends JsonContainer {
      * Returns a mutable shallow element snapshot; element references are preserved.
      */
     public List<Object> toList() {
+        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new ArrayList<>() : new ArrayList<>(dynamicElements);
     }
 
@@ -167,6 +168,7 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as an Object array.
      */
     public Object[] toArray() {
+        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new Object[0] : dynamicElements.toArray();
     }
 
@@ -181,6 +183,7 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as a Set.
      */
     public Set<Object> toSet() {
+        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new LinkedHashSet<>() : new LinkedHashSet<>(dynamicElements);
     }
 
@@ -989,6 +992,7 @@ public class JsonArray extends JsonContainer {
      */
     public JsonArray copy() {
         if (getClass() == JsonArray.class) {
+            NodeWalker.forEachArray(this, (index, value) -> {});
             return dynamicElements == null ? new JsonArray() : new JsonArray(dynamicElements);
         }
         return NodeMapper.copy(this);
