@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
@@ -94,8 +95,13 @@ public final class Jackson2Generator extends StreamingGenerator {
 
 
     /*
-     * Null / String
+     * Wire value / Null / String
      */
+
+    @Override
+    public void writeWireValue(WireValue value) throws IOException {
+        generator.writeRawValue(Asserts.notNull(value, "value").toString());
+    }
 
     @Override
     public void writeNull() throws IOException {

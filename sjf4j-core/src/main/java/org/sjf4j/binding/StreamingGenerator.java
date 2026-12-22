@@ -29,7 +29,7 @@ import java.time.ZonedDateTime;
 /**
  * Unified streaming generator for structured data.
  *
- * <p>The interface defines common structural semantics while allowing
+ * <p>This class defines common structural semantics while allowing
  * implementations to provide backend-specific fast paths.</p>
  *
  * <p>Generated binders should prefer prepared {@link CompiledName}s,
@@ -133,8 +133,20 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
 
 
     /*
-     * Null / String
+     * Wire value / Null / String
      */
+
+    /**
+     * Writes a complete wire value without materializing an OBNT node.
+     * Backends that do not support wire values may reject this operation.
+     *
+     * @param value the wire value to write
+     * @throws IOException if writing fails
+     */
+    public void writeWireValue(WireValue value) throws IOException {
+        Asserts.notNull(value, "value");
+        throw new BindingException("wire values are not supported by backend '" + backend + "'");
+    }
 
     /** Writes a JSON-semantic null value. */
     public abstract void writeNull() throws IOException;
@@ -292,9 +304,8 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
     }
 
     /**
-     * Writes a raw JSON value without POJO, external-node, or ValueCodec binding.
+     * Writes a raw data value without POJO, external-node, or ValueCodec binding.
      * Accepts JSON scalars, maps with String keys, and lists of raw values.
-     * Raw denotes a data value, not unescaped JSON text.
      * Object null omission follows the supplied config; array nulls remain.
      */
     public void writeRaw(Object raw, NodeConfig config) throws IOException {

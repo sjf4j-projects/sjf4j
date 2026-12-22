@@ -3,11 +3,12 @@ package org.sjf4j.backend.gson.binding;
 import com.google.gson.stream.JsonWriter;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
 
-/** StreamingGenerator backed directly by a Gson {@link JsonWriter}. */
+/** A streaming generator backed directly by a Gson {@link JsonWriter}. */
 public final class GsonGenerator extends StreamingGenerator {
 
     private final JsonWriter writer;
@@ -44,6 +45,11 @@ public final class GsonGenerator extends StreamingGenerator {
     @Override
     public void writeName(String name) throws IOException {
         writer.name(name);
+    }
+
+    @Override
+    public void writeWireValue(WireValue value) throws IOException {
+        writer.jsonValue(Asserts.notNull(value, "value").toString());
     }
 
     @Override

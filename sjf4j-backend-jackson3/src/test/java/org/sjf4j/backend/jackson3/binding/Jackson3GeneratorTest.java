@@ -1,11 +1,13 @@
 package org.sjf4j.backend.jackson3.binding;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.binding.WireValue;
 import tools.jackson.core.json.JsonFactory;
 
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,5 +66,29 @@ class Jackson3GeneratorTest {
         generator.close();
 
         assertEquals("{\"te\\\"xt\":\"value\",\"number\":42,\"decimal\":1.20,\"nullable\":null,\"nullValue\":null}", output.toString());
+    }
+
+    @Test
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
+        StringWriter root = new StringWriter();
+        Jackson3Generator rootGenerator = new Jackson3Binder(new JsonFactory()).createGenerator(root);
+        rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
+        rootGenerator.close();
+        assertEquals("[\"汉字\",{\"ok\":true}]", root.toString());
+
+        StringWriter nested = new StringWriter();
+        Jackson3Generator generator = new Jackson3Binder(new JsonFactory()).createGenerator(nested);
+        generator.beginObject();
+        generator.writeName("object", false);
+        generator.writeWireValue(new WireValue("{\"id\":1}"));
+        generator.writeName("items", true);
+        generator.beginArray();
+        generator.writeWireValue(new WireValue("true"));
+        generator.writeArraySeparator();
+        generator.writeWireValue(new WireValue("{\"x\":null}"));
+        generator.endArray();
+        generator.endObject();
+        generator.close();
+        assertEquals("{\"object\":{\"id\":1},\"items\":[true,{\"x\":null}]}", nested.toString());
     }
 }

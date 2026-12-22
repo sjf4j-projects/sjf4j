@@ -34,7 +34,7 @@ import java.time.ZonedDateTime;
  * {@link #nextName()}, {@link #nextNameMatch(NameMatcher)} and
  * {@link #nextElement()} select a child or finish the container.
  * A selected child must be fully consumed before selecting another.
- * Scalar reads, raw reads and {@link #skip()} consume one complete
+ * Scalar reads, raw-node reads and {@link #skip()} consume one complete
  * pending value. Traversing a container to its end consumes that container.
  *
  * <p>Physical cursor position, lookahead and buffering are backend

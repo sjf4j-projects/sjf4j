@@ -2,6 +2,8 @@ package org.sjf4j.backend.jsonp.binding;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
+import org.sjf4j.binding.WireValue;
+import org.sjf4j.exception.BindingException;
 
 import java.io.StringWriter;
 import java.math.BigDecimal;
@@ -9,6 +11,7 @@ import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JsonpGeneratorTest {
 
@@ -58,5 +61,17 @@ class JsonpGeneratorTest {
         generator.close();
 
         assertEquals("{\"te\\\"xt\":\"value\",\"number\":42}", output.toString());
+    }
+
+    @Test
+    void rejectsWireValues() throws Exception {
+        StringWriter output = new StringWriter();
+        JsonpGenerator generator = new JsonpBinder().createGenerator(output);
+        assertThrows(BindingException.class,
+                () -> generator.writeWireValue(new WireValue("true")));
+        generator.writeBooleanValue(true);
+        generator.close();
+
+        assertEquals("true", output.toString());
     }
 }

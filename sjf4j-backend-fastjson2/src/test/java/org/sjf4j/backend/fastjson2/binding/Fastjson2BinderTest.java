@@ -1,7 +1,5 @@
 package org.sjf4j.backend.fastjson2.binding;
 
-import org.sjf4j.JsonType;
-
 import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter;
@@ -9,9 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 
 import java.io.ByteArrayInputStream;
@@ -582,5 +582,39 @@ class Fastjson2BinderTest {
     static class EscapedNameValue {
         @NodeProperty("a\"b")
         public int value = 1;
+    }
+
+
+    @Test
+    void writesWireValueBytesToUtf8Output() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        Fastjson2Generator generator = new Fastjson2Binder().createGenerator(output);
+        generator.writeWireValue(new WireValue("[\"汉字\"]".getBytes(StandardCharsets.UTF_8)));
+        generator.close();
+        assertEquals("[\"汉字\"]", new String(output.toByteArray(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
+        StringWriter root = new StringWriter();
+        Fastjson2Generator rootGenerator = new Fastjson2Binder().createGenerator(root);
+        rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
+        rootGenerator.close();
+        assertEquals("[\"汉字\",{\"ok\":true}]", root.toString());
+
+        StringWriter nested = new StringWriter();
+        Fastjson2Generator generator = new Fastjson2Binder().createGenerator(nested);
+        generator.beginObject();
+        generator.writeName("object", false);
+        generator.writeWireValue(new WireValue("{\"id\":1}"));
+        generator.writeName("items", true);
+        generator.beginArray();
+        generator.writeWireValue(new WireValue("true"));
+        generator.writeArraySeparator();
+        generator.writeWireValue(new WireValue("{\"x\":null}"));
+        generator.endArray();
+        generator.endObject();
+        generator.close();
+        assertEquals("{\"object\":{\"id\":1},\"items\":[true,{\"x\":null}]}", nested.toString());
     }
 }

@@ -1,8 +1,9 @@
 package org.sjf4j.binding.simple;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.binding.CompiledName;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.binding.CompiledName;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 
 import java.io.BufferedWriter;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -228,4 +230,28 @@ class SimpleJsonGeneratorTest {
         }
     }
 
+
+    @Test
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
+        StringWriter root = new StringWriter();
+        SimpleJsonGenerator rootGenerator = new SimpleJsonGenerator(null, root);
+        rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
+        rootGenerator.close();
+        assertEquals("[\"汉字\",{\"ok\":true}]", root.toString());
+
+        StringWriter nested = new StringWriter();
+        SimpleJsonGenerator generator = new SimpleJsonGenerator(null, nested);
+        generator.beginObject();
+        generator.writeName("object", false);
+        generator.writeWireValue(new WireValue("{\"id\":1}"));
+        generator.writeName("items", true);
+        generator.beginArray();
+        generator.writeWireValue(new WireValue("true"));
+        generator.writeArraySeparator();
+        generator.writeWireValue(new WireValue("{\"x\":null}"));
+        generator.endArray();
+        generator.endObject();
+        generator.close();
+        assertEquals("{\"object\":{\"id\":1},\"items\":[true,{\"x\":null}]}", nested.toString());
+    }
 }

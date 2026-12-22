@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONWriter;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
@@ -21,7 +22,7 @@ import java.time.OffsetTime;
 import java.time.ZonedDateTime;
 import java.time.ZoneOffset;
 
-/** StreamingGenerator backed directly by a Fastjson2 {@link JSONWriter}. */
+/** A streaming generator backed directly by a Fastjson2 {@link JSONWriter}. */
 public final class Fastjson2Generator extends StreamingGenerator {
 
     private final JSONWriter writer;
@@ -126,6 +127,16 @@ public final class Fastjson2Generator extends StreamingGenerator {
     @Override
     public CompiledName createCompiledName(String name) {
         return new Fastjson2CompiledName(name);
+    }
+
+    @Override
+    public void writeWireValue(WireValue value) {
+        WireValue wireValue = Asserts.notNull(value, "value");
+        if (writer.isUTF8()) {
+            writer.writeRaw(wireValue.toBytes());
+        } else {
+            writer.writeRaw(wireValue.toString());
+        }
     }
 
     @Override
