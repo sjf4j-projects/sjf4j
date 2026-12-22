@@ -3,6 +3,7 @@ package org.sjf4j.binding.simple;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.binding.StreamingGenerator;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.util.Asserts;
 
