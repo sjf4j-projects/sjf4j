@@ -1,7 +1,6 @@
 package org.sjf4j;
 
 import org.sjf4j.binding.WireValue;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.node.NodeWalker;
@@ -10,7 +9,6 @@ import org.sjf4j.value.ValueCodec;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -213,22 +211,6 @@ public enum NodeKind {
     /** Returns whether this is an encoded JSON value rather than an OBNT node. */
     public boolean isWireValue() {
         return this == WIRE_VALUE;
-    }
-
-    /**
-     * Rejects encoded wire payloads at APIs that operate on OBNT nodes.
-     * WireValue is intentionally supported only by the Binding read/write path.
-     *
-     * @param node the value to check
-     * @throws NodeException if the value is a WireValue
-     */
-    public static void requireObnt(Object node) {
-        while (node instanceof Optional<?>) {
-            node = ((Optional<?>) node).orElse(null);
-        }
-        if (node instanceof WireValue) {
-            throw new NodeException("WireValue is not an OBNT node; use Binding to read or write it");
-        }
     }
 
     /** Returns whether this is a transparent JDK Optional representation. */
