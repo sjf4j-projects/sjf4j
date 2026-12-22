@@ -28,10 +28,10 @@ class SimpleJsonParserTest {
 
     @Test
     void readsWireValuesWithoutMaterializingRawNodes() throws Exception {
-        String wire = "{ \\n  \\"large\\":9223372036854775808123, \\"decimal\\":1234567890.1234567890123456789,"
-                + " \\"exponent\\":1.23456789e+100, \\"negativeZero\\":-0,"
-                + " \\"text\\":\\"雪\\\\uD83D\\\\uDE00\\" , \\"nested\\":[true,null] }";
-        String json = "{ \\"before\\":0, \\"extension\\":   " + wire + "  , \\"after\\":1 }";
+        String wire = "{ \n  \"large\":9223372036854775808123, \"decimal\":1234567890.1234567890123456789,"
+                + " \"exponent\":1.23456789e+100, \"negativeZero\":-0,"
+                + " \"text\":\"雪\\uD83D\\uDE00\" , \"nested\":[true,null] }";
+        String json = "{ \"before\":0, \"extension\":   " + wire + "  , \"after\":1 }";
 
         for (boolean readerInput : new boolean[]{false, true}) {
             SimpleJsonParser parser = readerInput
@@ -57,9 +57,9 @@ class SimpleJsonParserTest {
     @Test
     void readsWireValuesAcrossInputBufferRefills() throws Exception {
         String largeText = "x".repeat(20_000);
-        String wire = "[\\"prefix\\",\\"" + largeText
-                + "\\",{ \\"nested\\":[-0,1.23000000000000000001e-120,true,null]}]";
-        String json = "{\\"wire\\": " + wire + ",\\"tail\\":false}";
+        String wire = "[\"prefix\",\"" + largeText
+                + "\",{ \"nested\":[-0,1.23000000000000000001e-120,true,null]}]";
+        String json = "{\"wire\": " + wire + ",\"tail\":false}";
 
         for (boolean readerInput : new boolean[]{false, true}) {
             SimpleJsonParser parser = readerInput
@@ -81,8 +81,8 @@ class SimpleJsonParserTest {
 
     @Test
     void readsRootScalarWireValuesExactly() throws Exception {
-        for (String json : new String[]{"null", "-0", "1.2300e+12", "\\"escaped\\ntext\\"",
-                "\\"\\\\u96ea\\\\uD83D\\\\uDE00\\""}) {
+        for (String json : new String[]{"null", "-0", "1.2300e+12", "\"escaped\\ntext\"",
+                "\"\\u96ea\\uD83D\\uDE00\""}) {
             try (SimpleJsonParser parser = new SimpleJsonParser(json)) {
                 assertEquals(json, parser.readWireValue().toString());
                 parser.endDocument();
