@@ -149,13 +149,13 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
     @Override
     public Fastjson2Parser createParser(String input) throws IOException {
         Asserts.notNull(input, "input");
-        return new Fastjson2Parser(JSONReader.of(input, readerContext), config.exactNumbers);
+        return new Fastjson2Parser(JSONReader.of(input, readerContext), config.exactNumbers, input);
     }
 
     @Override
     public Fastjson2Parser createParser(byte[] input) throws IOException {
         Asserts.notNull(input, "input");
-        return new Fastjson2Parser(JSONReader.of(input, readerContext), config.exactNumbers);
+        return new Fastjson2Parser(JSONReader.of(input, readerContext), config.exactNumbers, input);
     }
 
 
