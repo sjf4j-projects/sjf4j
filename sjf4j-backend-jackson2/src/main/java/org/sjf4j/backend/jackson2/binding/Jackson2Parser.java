@@ -585,7 +585,7 @@ public final class Jackson2Parser extends StreamingParser {
                 return parser.getText();
             case VALUE_NUMBER_INT:
             case VALUE_NUMBER_FLOAT:
-                return exactNumbers() ? parser.getNumberValueExact() : parser.getNumberValue();
+                return exactNumbers ? parser.getNumberValueExact() : parser.getNumberValue();
             case VALUE_TRUE:
                 return Boolean.TRUE;
             case VALUE_FALSE:

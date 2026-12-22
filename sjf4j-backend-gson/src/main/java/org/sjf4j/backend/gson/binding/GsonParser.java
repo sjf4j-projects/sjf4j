@@ -173,11 +173,6 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw() throws IOException {
-        return readRawValue();
-    }
-
-    @Override
     public Map<String, Object> readRawObject() throws IOException {
         return readRawObjectValue();
     }
@@ -187,7 +182,8 @@ public final class GsonParser extends StreamingParser {
         return readRawArrayValue();
     }
 
-    private Object readRawValue() throws IOException {
+    @Override
+    public Object readRaw() throws IOException {
         JsonToken token = reader.peek();
         switch (token) {
             case BEGIN_OBJECT:
@@ -197,7 +193,7 @@ public final class GsonParser extends StreamingParser {
             case STRING:
                 return reader.nextString();
             case NUMBER:
-                return exactNumbers() ? Numbers.parseNumberExact(reader.nextString())
+                return exactNumbers ? Numbers.parseNumberExact(reader.nextString())
                         : Numbers.parseNumber(reader.nextString());
             case BOOLEAN:
                 return reader.nextBoolean();
@@ -238,7 +234,7 @@ public final class GsonParser extends StreamingParser {
         Map<String, Object> value = new LinkedHashMap<>();
         reader.beginObject();
         while (reader.hasNext()) {
-            value.put(reader.nextName(), readRawValue());
+            value.put(reader.nextName(), readRaw());
         }
         reader.endObject();
         return value;
@@ -248,7 +244,7 @@ public final class GsonParser extends StreamingParser {
         List<Object> value = new ArrayList<>();
         reader.beginArray();
         while (reader.hasNext()) {
-            value.add(readRawValue());
+            value.add(readRaw());
         }
         reader.endArray();
         return value;

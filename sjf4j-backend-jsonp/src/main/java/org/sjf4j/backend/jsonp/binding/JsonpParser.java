@@ -250,7 +250,7 @@ public final class JsonpParser extends StreamingParser {
             case VALUE_STRING:
                 return readString();
             case VALUE_NUMBER:
-                return _readNumber(exactNumbers());
+                return _readNumber(exactNumbers);
             case VALUE_TRUE:
             case VALUE_FALSE:
                 return readBooleanValue();

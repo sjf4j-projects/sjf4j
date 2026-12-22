@@ -67,7 +67,7 @@ import java.time.ZonedDateTime;
 public abstract class StreamingParser implements Closeable {
 
     final Backend backend;
-    private final boolean exactNumbers;
+    protected final boolean exactNumbers;
 
     private String currentName;
 
@@ -78,10 +78,6 @@ public abstract class StreamingParser implements Closeable {
     protected StreamingParser(Backend backend, boolean exactNumbers) {
         this.backend = backend;
         this.exactNumbers = exactNumbers;
-    }
-
-    protected final boolean exactNumbers() {
-        return exactNumbers;
     }
 
     /**

@@ -662,7 +662,7 @@ public final class SnakeParser extends StreamingParser {
             case STRING:
                 return scalar.getValue();
             case NUMBER:
-                return parseNumber(scalar.getValue(), exactNumbers());
+                return parseNumber(scalar.getValue(), exactNumbers);
             case BOOLEAN:
                 return parseBoolean(scalar.getValue());
             case NULL:

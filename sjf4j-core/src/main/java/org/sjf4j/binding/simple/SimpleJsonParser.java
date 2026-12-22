@@ -549,7 +549,7 @@ public final class SimpleJsonParser extends StreamingParser {
             case STRING:
                 return _readStringValue();
             case NUMBER:
-                return _readNumberValue(exactNumbers());
+                return _readNumberValue(exactNumbers);
             case BOOLEAN:
                 return readBooleanValue();
             default:
