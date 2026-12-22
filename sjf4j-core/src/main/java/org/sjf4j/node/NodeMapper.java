@@ -116,11 +116,9 @@ public final class NodeMapper {
         }
 
         if (rawClazz == JsonObject.class) {
-            NodeWalker.forEachObject(node, (key, value) -> {});
             return (T) ((JsonObject) node).copy();
         }
         if (rawClazz == JsonArray.class) {
-            NodeWalker.forEachArray(node, (index, value) -> {});
             return (T) ((JsonArray) node).copy();
         }
         if (node instanceof JsonArray) {
