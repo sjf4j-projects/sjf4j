@@ -255,6 +255,31 @@ class StreamingIOReadTest {
         }
     }
 
+    @Test
+    void readsWireValueAsRootAndPojoProperty() throws Exception {
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+
+        WireValue root = (WireValue) binder.readNode(
+                "{ \\"large\\":12345678901234567890, \\"items\\":[true,null] }", WireValue.class);
+        assertEquals("{ \\"large\\":12345678901234567890, \\"items\\":[true,null] }", root.toString());
+
+        WireHolder holder = (WireHolder) binder.readNode(
+                "{\\"name\\":\\"document\\",\\"extension\\":{ \\"x\\":[1,2] }}", WireHolder.class);
+        assertEquals("{ \\"x\\":[1,2] }", holder.extension.toString());
+
+        WireValue jsonNull = (WireValue) binder.readNode("null", WireValue.class);
+        assertEquals("null", jsonNull.toString());
+
+        WireHolder nullProperty = (WireHolder) binder.readNode(
+                "{\\"extension\\":null}", WireHolder.class);
+        assertEquals("null", nullProperty.extension.toString());
+    }
+
+    static class WireHolder {
+        public String name;
+        public WireValue extension;
+    }
+
     static class NameHolder {
         public String name;
     }
