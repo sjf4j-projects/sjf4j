@@ -2190,6 +2190,7 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _inspect(Object node, StringBuilder sb, boolean shapeOnly, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) {
             sb.append((Object) null);
             return;
