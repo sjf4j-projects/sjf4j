@@ -173,16 +173,6 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public Map<String, Object> readRawObject() throws IOException {
-        return readRawObjectValue();
-    }
-
-    @Override
-    public List<Object> readRawArray() throws IOException {
-        return readRawArrayValue();
-    }
-
-    @Override
     public Object readRaw() throws IOException {
         JsonToken token = reader.peek();
         switch (token) {
@@ -205,7 +195,8 @@ public final class GsonParser extends StreamingParser {
         }
     }
 
-    private Map<String, Object> readRawObjectValue() throws IOException {
+    @Override
+    public Map<String, Object> readRawObject() throws IOException {
         JsonToken token = reader.peek();
         if (token == JsonToken.NULL) {
             reader.nextNull();
@@ -217,7 +208,8 @@ public final class GsonParser extends StreamingParser {
         return _readRawObject();
     }
 
-    private List<Object> readRawArrayValue() throws IOException {
+    @Override
+    public List<Object> readRawArray() throws IOException {
         JsonToken token = reader.peek();
         if (token == JsonToken.NULL) {
             reader.nextNull();
