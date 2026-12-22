@@ -1,5 +1,6 @@
 package org.sjf4j;
 
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.node.NodeWalker;
@@ -21,6 +22,9 @@ import java.util.Set;
 public enum NodeKind {
     /** Represents a null value node. */
     VALUE_NULL(JsonType.NULL),
+
+    /** Encoded JSON value; deliberately outside the OBNT node model. */
+    WIRE_VALUE(JsonType.UNKNOWN),
 
     /** Represents a string value node. */
     VALUE_STRING(JsonType.STRING),
@@ -140,6 +144,8 @@ public enum NodeKind {
         Asserts.notNull(clazz, "clazz");
         if (clazz == Object.class) {
             return UNKNOWN;
+        } else if (clazz == WireValue.class) {
+            return WIRE_VALUE;
         } else if (clazz == String.class) {
             return VALUE_STRING;
         } else if (clazz == Boolean.class) {
@@ -200,6 +206,11 @@ public enum NodeKind {
 
     public boolean isNull() {
         return this == VALUE_NULL;
+    }
+
+    /** Returns whether this is an encoded JSON value rather than an OBNT node. */
+    public boolean isWireValue() {
+        return this == WIRE_VALUE;
     }
 
     /** Returns whether this is a transparent JDK Optional representation. */

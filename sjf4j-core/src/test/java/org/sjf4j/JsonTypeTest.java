@@ -3,6 +3,7 @@ package org.sjf4j;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.annotation.node.RawToValue;
@@ -59,6 +60,20 @@ class JsonTypeTest {
     static final class ListValue {
         @ValueToRaw public List<Object> toRaw() { return List.of("abc"); }
         @RawToValue public static ListValue fromRaw(List<Object> raw) { return new ListValue(); }
+    }
+
+    @Test
+    void classifiesWireValueOutsideTheObntNodeModel() {
+        WireValue value = new WireValue("{}");
+        assertEquals(NodeKind.WIRE_VALUE, NodeKind.of(value));
+        assertTrue(NodeKind.of(value).isWireValue());
+        assertFalse(NodeKind.of(value).isValue());
+        assertFalse(NodeKind.of(value).isObject());
+        assertFalse(NodeKind.of(value).isArray());
+        assertFalse(NodeKind.of(value).isRaw());
+        assertEquals(JsonType.UNKNOWN, JsonType.of(value));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(WireValue.class));
+        assertTrue(TypeRegistry.registerTypeInfo(WireValue.class).isNone());
     }
 
     @Test
