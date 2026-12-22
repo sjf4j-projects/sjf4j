@@ -32,6 +32,7 @@ final class FormatUtil {
         if (_isAsciiOnly(value)) {
             return requireAbsolute ? validateUri(value) : validateUriReference(value);
         }
+        if (!_isValidIriUnicode(value)) return false;
         try {
             // Internationalize only the host; the Java URI parser accepts
             // Unicode in path/query/fragment. Authority grammar is common to
@@ -42,6 +43,72 @@ final class FormatUtil {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Checks the RFC 3987 Unicode character classes before delegating the
+     * URI structure and ASCII grammar to {@link java.net.URI}.
+     *
+     * <p>UCSCHAR is permitted in every IRI component. IPRIVATE is permitted
+     * only in the query component (RFC 3987, sections 2.2 and 2.2.2).
+     * Percent-encoded octets remain the URI parser's responsibility.
+     */
+    private static boolean _isValidIriUnicode(String value) {
+        boolean query = false;
+        boolean fragment = false;
+        for (int i = 0; i < value.length();) {
+            char ch = value.charAt(i);
+            if (ch == '#') {
+                fragment = true;
+                query = false;
+                i++;
+                continue;
+            }
+            if (ch == '?' && !fragment) {
+                query = true;
+                i++;
+                continue;
+            }
+
+            int cp = value.codePointAt(i);
+            if (cp > 0x7f) {
+                if (_isIPrivate(cp)) {
+                    if (!query) return false;
+                } else if (!_isUcsChar(cp)) {
+                    return false;
+                }
+            }
+            i += Character.charCount(cp);
+        }
+        return true;
+    }
+
+    /** RFC 3987 UCSCHAR ranges (Appendix A), excluding private-use code points. */
+    private static boolean _isUcsChar(int cp) {
+        return (cp >= 0xA0 && cp <= 0xD7FF)
+                || (cp >= 0xF900 && cp <= 0xFDCF)
+                || (cp >= 0xFDF0 && cp <= 0xFFEF)
+                || (cp >= 0x10000 && cp <= 0x1FFFD)
+                || (cp >= 0x20000 && cp <= 0x2FFFD)
+                || (cp >= 0x30000 && cp <= 0x3FFFD)
+                || (cp >= 0x40000 && cp <= 0x4FFFD)
+                || (cp >= 0x50000 && cp <= 0x5FFFD)
+                || (cp >= 0x60000 && cp <= 0x6FFFD)
+                || (cp >= 0x70000 && cp <= 0x7FFFD)
+                || (cp >= 0x80000 && cp <= 0x8FFFD)
+                || (cp >= 0x90000 && cp <= 0x9FFFD)
+                || (cp >= 0xA0000 && cp <= 0xAFFFD)
+                || (cp >= 0xB0000 && cp <= 0xBFFFD)
+                || (cp >= 0xC0000 && cp <= 0xCFFFD)
+                || (cp >= 0xD0000 && cp <= 0xDFFFD)
+                || (cp >= 0xE1000 && cp <= 0xEFFFD);
+    }
+
+    /** RFC 3987 IPRIVATE ranges, valid only in the query component. */
+    private static boolean _isIPrivate(int cp) {
+        return (cp >= 0xE000 && cp <= 0xF8FF)
+                || (cp >= 0xF0000 && cp <= 0xFFFFD)
+                || (cp >= 0x100000 && cp <= 0x10FFFD);
     }
 
     static boolean validateUri(String value) {
