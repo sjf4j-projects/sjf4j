@@ -612,6 +612,24 @@ class SimpleJsonParserTest {
         }
     }
 
+    @Test
+    void readWireValueRejectsMalformedJson() {
+        String[] invalidValues = {
+                "01", "-", "1.", "1e", "1e+", "1x",
+                "\\"unterminated", "\\"\\\\q\\"", "\\"\\\\u12xz\\"",
+                "\\"\\\\uD83D\\"", "\\"\\\\uDE00\\"",
+                "tru", "fals", "nul", "truex", "falsex", "nullx",
+                "[1,]", "{\\"a\\":1,}", "[1 2]", "{\\"a\\":1 \\"b\\":2}"
+        };
+        for (String value : invalidValues) {
+            assertThrows(BindingException.class,
+                    () -> new SimpleJsonParser(new StringReader(value)).readWireValue(), value);
+            assertThrows(BindingException.class,
+                    () -> new SimpleJsonParser(new StringReader("{\\"a\\":[" + value + "]}"))
+                            .beginObjectAndReadWireProperty(), value);
+        }
+    }
+
     private static void assertSkippedValueFailsAtB(String value) {
         try {
 SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":[{\"b\":" + value + "}]}"));
