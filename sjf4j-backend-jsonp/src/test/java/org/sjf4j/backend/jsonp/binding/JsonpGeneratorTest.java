@@ -69,6 +69,9 @@ class JsonpGeneratorTest {
         JsonpGenerator generator = new JsonpBinder().createGenerator(output);
         assertThrows(BindingException.class,
                 () -> generator.writeWireValue(new WireValue("true")));
+        generator.writeBooleanValue(true);
         generator.close();
+
+        assertEquals("true", output.toString());
     }
 }
