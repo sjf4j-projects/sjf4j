@@ -1660,23 +1660,23 @@ public final class NodeWalker {
         Asserts.notNull(computer, "computer");
         if (node instanceof Map) {
             Map<String, Object> map = (Map<String, Object>) node;
-            Object old = map.get(key);
-            NodeKind.requireObnt(old);
-            if (old != null) return (T) old;
-            T value = computer.apply(key);
-            NodeKind.requireObnt(value);
-            if (value != null) map.put(key, value);
-            return value;
+            Object result = map.computeIfAbsent(key, k -> {
+                T value = computer.apply(k);
+                NodeKind.requireObnt(value);
+                return value;
+            });
+            NodeKind.requireObnt(result);
+            return (T) result;
         }
         if (node instanceof JsonObject) {
             JsonObject object = (JsonObject) node;
-            Object old = object.getNode(key);
-            NodeKind.requireObnt(old);
-            if (old != null) return (T) old;
-            T value = computer.apply(key);
-            NodeKind.requireObnt(value);
-            if (value != null) object.put(key, value);
-            return value;
+            Object result = object.computeIfAbsent(key, k -> {
+                T value = computer.apply(k);
+                NodeKind.requireObnt(value);
+                return value;
+            });
+            NodeKind.requireObnt(result);
+            return (T) result;
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
