@@ -90,23 +90,22 @@ class Jackson2GeneratorTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Jackson2Generator rootGenerator = new Jackson2Binder(new JsonFactory()).createGenerator(root);
-        rootGenerator.writeRawValue("[1,{"ok":true}]");
+        rootGenerator.writeRawValue("[1,{\"ok\":true}]");
         rootGenerator.close();
-        assertEquals("[1,{"ok":true}]", root.toString());
+        assertEquals("[1,{\"ok\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         Jackson2Generator generator = new Jackson2Binder(new JsonFactory()).createGenerator(nested);
         generator.beginObject();
         generator.writeName("object", false);
-        generator.writeRawValue("{"id":1}");
+        generator.writeRawValue("{\"id\":1}");
         generator.writeName("items", true);
         generator.beginArray();
         generator.writeRawValue("true");
         generator.writeArraySeparator();
-        generator.writeRawValue("{"x":null}");
+        generator.writeRawValue("{\"x\":null}");
         generator.endArray();
         generator.endObject();
         generator.close();
-        assertEquals("{"object":{"id":1},"items":[true,{"x":null}]}", nested.toString());
-    }
-}
+        assertEquals("{\"object\":{\"id\":1},\"items\":[true,{\"x\":null}]}", nested.toString());
+    }}
