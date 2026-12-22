@@ -86,11 +86,6 @@ final class FindCompiler {
         VariableElement root = parameters.get(0);
         this.allowFallback = allowFallback;
         this.rootType = root.asType();
-        if (isWireValue(rootType)
-                || isWireValue(elementType)) {
-            fail(method, generated, "@FindByPath cannot use WireValue; it is not an OBNT node");
-            return null;
-        }
         try {
             FindPlan.Step traversal = compilePath(root.asType(), segments, 1, elementType);
             return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal, false));
@@ -115,9 +110,6 @@ final class FindCompiler {
 
     private FindPlan.Step compilePath(TypeMirror owner, PathSegment[] segments, int index,
                                       TypeMirror resultType) {
-        if (isWireValue(owner)) {
-            throw invalid("cannot navigate through WireValue; it is not an OBNT node");
-        }
         if (index == segments.length) {
             TypeMirror projected = types.optionalProjectionType(owner, resultType);
             boolean dynamicProjection = types.isCompileTimeUnknown(projected)
@@ -374,13 +366,6 @@ final class FindCompiler {
         // Filters can also evaluate one scalar/current node (runtime behavior).
         if (filter && kind.isValue()) return types.concrete(type);
         return null;
-    }
-
-    private boolean isWireValue(TypeMirror type) {
-        while (types.nodeKind(type).isOptional()) {
-            type = context.access.readOwnerType(type);
-        }
-        return types.nodeKind(type) == CompiledNodeKind.WIRE_VALUE;
     }
 
     private static CompileFailure unsupported(String detail) {
