@@ -478,16 +478,38 @@ final class InputObjectEmitter {
     private void patternedMember(InputSchemaPlan plan, String key, SchemaEmitter.InstancePath parent) {
         List<SchemaCheck> checks = new ArrayList<>();
         List<String> conditions = new ArrayList<>();
+        Map<String, String> named = new LinkedHashMap<>();
         SchemaEmitter.InstancePath member = input.nodes.instancePath;
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            for (String name : object.allowedNames) {
+                if (!plan.properties.containsKey(name)) named.computeIfAbsent(name, ignored -> input.locals.newName("named"));
+            }
+            for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (!plan.properties.containsKey(property.name))
+                    named.computeIfAbsent(property.name, ignored -> input.locals.newName("named"));
+            }
+        }
+        if (!named.isEmpty()) {
+            for (String flag : named.values()) input.line("boolean " + flag + " = false;");
+            input.open("switch (" + key + ")");
+            for (Map.Entry<String, String> entry : named.entrySet()) {
+                input.open("case " + stringLiteral(entry.getKey()) + ":");
+                input.line(entry.getValue() + " = true;");
+                input.line("break;");
+                input.close();
+            }
+            input.close();
+        }
         for (SchemaCheck.ObjectCheck object : plan.objects) {
             StringJoiner covered = new StringJoiner(" || ");
             for (String name : object.allowedNames) {
-                if (!plan.properties.containsKey(name)) covered.add(key + ".equals(" + stringLiteral(name) + ")");
+                String flag = named.get(name);
+                if (flag != null) covered.add(flag);
             }
             for (SchemaCheck.PropertyCheck property : object.properties) {
                 if (plan.properties.containsKey(property.name)) continue;
                 checks.add(property.check);
-                conditions.add(key + ".equals(" + stringLiteral(property.name) + ")");
+                conditions.add(named.get(property.name));
             }
             for (SchemaCheck.PatternProperty pattern : object.patternProperties) {
                 String match = input.locals.newName("matched");
@@ -521,12 +543,10 @@ final class InputObjectEmitter {
             input.close();
             return;
         }
-        List<String> selected = new ArrayList<>();
-        for (String condition : conditions) {
-            String flag = input.locals.newName("selected");
-            input.line("boolean " + flag + " = " + condition + ";");
-            selected.add(flag);
-        }
+        // Name and pattern conditions are already computed once for this
+        // member. Reuse those predicates instead of copying them into another
+        // boolean for every selected schema check.
+        List<String> selected = conditions;
         input.open("if (" + String.join(" || ", selected) + ")");
         String raw = input.locals.newName("member");
         input.line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
