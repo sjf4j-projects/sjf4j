@@ -96,14 +96,15 @@ public final class Fastjson2Parser extends StreamingParser {
         }
 
         int length = source instanceof String ? ((String) source).length() : ((byte[]) source).length;
-        int cursor = reader.isEnd() ? length : reader.getOffset() - 1;
+        boolean endOfInput = reader.isEnd();
+        int cursor = endOfInput ? length : reader.getOffset() - 1;
         if (cursor < start || cursor > length) {
             throw new IOException("Fastjson2 did not report a usable WireValue end offset");
         }
 
         int end = cursor;
         while (end > start && isJsonWhitespace(sourceChar(end - 1))) end--;
-        if (end > start) {
+        if (!endOfInput && end > start) {
             char last = sourceChar(end - 1);
             if (last == ',' || last == ']' || last == '}') end--;
         }
