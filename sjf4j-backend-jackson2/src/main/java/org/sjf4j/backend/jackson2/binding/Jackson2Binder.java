@@ -75,7 +75,7 @@ public final class Jackson2Binder extends Binder<Jackson2Parser, Jackson2Generat
 
     @Override
     public Jackson2Parser createParser(InputStream input) throws IOException {
-        return new Jackson2Parser(factory.createParser(Asserts.notNull(input, "input")));
+        return new Jackson2Parser(factory.createParser(Asserts.notNull(input, "input")), config.exactNumbers);
     }
 
     @Override
@@ -87,7 +87,7 @@ public final class Jackson2Binder extends Binder<Jackson2Parser, Jackson2Generat
     @Override
     public Jackson2Parser createParser(byte[] input) throws IOException {
         Asserts.notNull(input, "input");
-        return new Jackson2Parser(factory.createParser(input));
+        return new Jackson2Parser(factory.createParser(input), config.exactNumbers);
     }
 
 
