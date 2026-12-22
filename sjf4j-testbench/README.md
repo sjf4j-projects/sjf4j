@@ -44,31 +44,6 @@ Run the integration cases:
 ./gradlew :sjf4j-testbench:test --tests '*CompiledWireValueTest'
 ```
 
-## WireValue OBNT boundary regression
-
-`WireValueBoundaryTest` verifies that encoded payloads stay outside ordinary
-OBNT operations. Binding remains the only read/write path; Node mapping,
-structural access, JSONPath, schema validation, patch, and diff reject a
-WireValue when it is encountered. `NodeMapper.copy` is the deliberate
-identity-copy exception. Checks happen at access boundaries; the test does not
-require a whole-tree pre-scan.
-
-The processor regression also verifies compile-time rejection of statically
-typed WireValue in CompiledNavigator and CompiledValidator, plus runtime
-rejection when a dynamically typed root contains one.
-
-Run the integration boundary cases:
-
-```bash
-./gradlew :sjf4j-testbench:test --tests '*WireValueBoundaryTest'
-```
-
-Run the code-generation boundary cases:
-
-```bash
-./gradlew :sjf4j-processor:test --tests '*WireValueBoundaryProcessorTest'
-```
-
 ## JOJO read benchmarks (JVM)
 
 `JojoReadBenchmark` isolates the cost of binding a `JsonObject` subclass versus
