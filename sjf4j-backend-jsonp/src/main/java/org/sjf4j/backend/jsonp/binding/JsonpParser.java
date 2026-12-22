@@ -37,6 +37,12 @@ public final class JsonpParser extends StreamingParser {
         this(parser, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param parser the JSON-P parser
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public JsonpParser(JsonParser parser, boolean exactNumbers) {
         super(Backend.JSONP, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
