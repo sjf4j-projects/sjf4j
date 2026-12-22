@@ -129,8 +129,8 @@ final class FormatUtil {
     }
 
     private static void _appendHexByte(StringBuilder result, int value) {
-        final char[] hex = "0123456789ABCDEF".toCharArray();
-        result.append(hex[(value >> 4) & 0x0F]).append(hex[value & 0x0F]);
+        result.append("0123456789ABCDEF".charAt((value >> 4) & 0x0F))
+                .append("0123456789ABCDEF".charAt(value & 0x0F));
     }
 
     /** RFC 3987 UCSCHAR ranges (Appendix A), excluding private-use code points. */
