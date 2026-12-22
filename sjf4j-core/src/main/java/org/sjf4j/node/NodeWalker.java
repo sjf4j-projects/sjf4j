@@ -2203,7 +2203,6 @@ public final class NodeWalker {
     @SuppressWarnings("unchecked")
     private static void _inspect(Object node, StringBuilder sb, boolean shapeOnly, NodeConfig config) {
         NodeKind.requireObnt(node);
-        NodeKind.requireObnt(node);
         if (node == null) {
             sb.append((Object) null);
             return;
@@ -2440,7 +2439,6 @@ public final class NodeWalker {
     private static void _walk(Object node, PathSegment path,
                               BiFunction<PathSegment, Object, Boolean> visitor,
                               WalkTarget target, WalkOrder order, int remainingDepth) {
-        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         if (remainingDepth == 0) return;
 
