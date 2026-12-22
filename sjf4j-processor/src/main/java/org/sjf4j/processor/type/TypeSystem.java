@@ -49,7 +49,6 @@ public final class TypeSystem {
     private final Elements elements;
 
     private final TypeMirror objectType;
-    private final TypeMirror wireValueType;
     private final TypeMirror stringType;
     private final TypeMirror characterType;
     private final TypeMirror booleanType;
@@ -73,6 +72,7 @@ public final class TypeSystem {
     private final TypeMirror jackson3NodeType;
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
+    private final TypeMirror wireValueType;
     private final CompiledMetadata metadata;
 
     public TypeSystem(Types typeUtils, Elements elements, CompiledMetadata metadata) {
@@ -81,7 +81,6 @@ public final class TypeSystem {
         this.typeUtils = Asserts.notNull(typeUtils, "typeUtils");
         this.elements = Asserts.notNull(elements, "elements");
         this.objectType = requiredType(Object.class.getName());
-        this.wireValueType = requiredType(WireValue.class.getName());
         this.stringType = requiredType(String.class.getName());
         this.characterType = requiredType(Character.class.getName());
         this.booleanType = requiredType(Boolean.class.getName());
@@ -102,6 +101,7 @@ public final class TypeSystem {
         this.jackson2NodeType = optionalType(JACKSON2_NODE);
         this.gsonNodeType = optionalType(GSON_NODE);
         this.jsonpNodeType = optionalType(JSONP_NODE);
+        this.wireValueType = requiredType(WireValue.class.getName());
     }
 
     /*
@@ -158,10 +158,6 @@ public final class TypeSystem {
         TypeElement element = typeElement(type);
         if (element == null) return CompiledNodeKind.UNKNOWN;
 
-        // Encoded JSON values are not OBNT nodes or POJOs.
-
-        if (isSameErasure(type, wireValueType)) return CompiledNodeKind.WIRE_VALUE;
-
         // Java values
 
         if (isSameErasure(type, stringType)) return CompiledNodeKind.VALUE_STRING;
@@ -187,6 +183,9 @@ public final class TypeSystem {
         if (isAssignableErasure(type, jsonArrayType)) return CompiledNodeKind.ARRAY_JAJO;
 
         if (isAssignableErasure(type, setType)) return CompiledNodeKind.ARRAY_SET;
+
+        // Encoded JSON values are not OBNT nodes or POJOs.
+        if (isSameErasure(type, wireValueType)) return CompiledNodeKind.WIRE_VALUE;
 
         return CompiledNodeKind.UNKNOWN;
     }
