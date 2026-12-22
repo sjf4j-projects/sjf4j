@@ -21,8 +21,8 @@ dependencyResolutionManagement {
                 snapshotsOnly()
             }
         }
-        maven("https://maven.aliyun.com/repository/public")
         mavenCentral()
+        maven("https://maven.aliyun.com/repository/public")
     }
 }
 
