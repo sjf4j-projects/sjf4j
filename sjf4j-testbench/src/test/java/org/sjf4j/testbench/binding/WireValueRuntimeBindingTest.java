@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** Verifies runtime binding delegates unsupported wire operations to the backend. */
 class WireValueRuntimeBindingTest {
 
     @Test
