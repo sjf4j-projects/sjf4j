@@ -802,6 +802,7 @@ public final class NodeWalker {
     }
 
     private static Object _getInObject(Object node, String key, boolean strict) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Map) {
             return ((Map<?, ?>) node).get(key);
@@ -881,6 +882,7 @@ public final class NodeWalker {
 
     private static Object _valueRawInObject(Object node, String key, Access out,
                                             boolean strict, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -981,6 +983,7 @@ public final class NodeWalker {
     }
 
     private static Object _getInArray(Object node, int idx, boolean strict) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof List) {
             List<?> list = (List<?>) node;
@@ -1096,6 +1099,7 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _accessForGetInObject(Object node, String key, Access out, boolean strict) {
+        NodeKind.requireObnt(node);
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -1265,6 +1269,7 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _accessForGetInArray(Object node, int idx, Access out, boolean strict) {
+        NodeKind.requireObnt(node);
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -1539,6 +1544,8 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static Object _putInObject(Object node, String key, Object value, boolean skipNull) {
+        NodeKind.requireObnt(node);
+        NodeKind.requireObnt(value);
         if (node == null) {
             if (skipNull) return null;
             throw new NullPointerException("'node' must not be null");
@@ -1704,6 +1711,8 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static Object _putInArray(Object node, int idx, Object value, boolean allowAppend, boolean skipNull) {
+        NodeKind.requireObnt(node);
+        NodeKind.requireObnt(value);
         if (node == null) {
             if (skipNull) return null;
             throw new NullPointerException("'node' must not be null");
@@ -1789,6 +1798,8 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _addInArray(Object node, Object value, boolean skipNull) {
+        NodeKind.requireObnt(node);
+        NodeKind.requireObnt(value);
         if (node == null) {
             if (skipNull) return;
             throw new NullPointerException("'node' must not be null");
@@ -2104,6 +2115,7 @@ public final class NodeWalker {
     }
 
     private static boolean _isKindSensitive(Object raw, NodeKind kind) {
+        NodeKind.requireObnt(raw);
         return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
     }
 
@@ -2190,6 +2202,7 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _inspect(Object node, StringBuilder sb, boolean shapeOnly, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         if (node == null) {
             sb.append((Object) null);
@@ -2427,6 +2440,7 @@ public final class NodeWalker {
     private static void _walk(Object node, PathSegment path,
                               BiFunction<PathSegment, Object, Boolean> visitor,
                               WalkTarget target, WalkOrder order, int remainingDepth) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         if (remainingDepth == 0) return;
 
