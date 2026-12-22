@@ -265,7 +265,7 @@ class StreamingIOWriteTest {
         assertEquals(wire, binder.writeNodeAsString(new WireValue(wire)));
         assertEquals("{\"extension\":" + wire + "}",
                 binder.writeNodeAsString(new WireHolder(new WireValue(wire))));
-        for (String json : new String[]{"42", "\\"text\\"", "[1,true,null]"}) {
+        for (String json : new String[]{"42", "\"text\"", "[1,true,null]"}) {
             assertEquals(json, binder.writeNodeAsString(new WireValue(json)));
         }
         assertEquals("null", binder.writeNodeAsString(new WireValue("null")));
