@@ -3,13 +3,13 @@ package org.sjf4j.backend.jsonp.binding;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.WireValue;
+import org.sjf4j.exception.BindingException;
 
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.sjf4j.exception.BindingException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
