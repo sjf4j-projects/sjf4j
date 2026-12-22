@@ -1063,6 +1063,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object _adapt(Object node, Class<?> targetClazz, boolean lenient, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (targetClazz == Object.class) return node;
         if (node == null) return NodeMapper.convert(null, targetClazz, false, config);
         if (targetClazz.isInstance(node)) return node;
@@ -1293,6 +1294,7 @@ public final class NodeMapper {
      */
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         return _convert(node, toType, toBoxed, ti, deepCopy, ps, config, null);
     }
 
@@ -1300,6 +1302,7 @@ public final class NodeMapper {
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config,
                                    String consumedDiscriminator) {
+        NodeKind.requireObnt(node);
         try {
             if (node == null) {
                 // Avoid a registry lookup on the null fast path.
@@ -1438,6 +1441,7 @@ public final class NodeMapper {
      */
     private static Object _convertOptional(Object node, Type type, NodeKind targetKind,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind sourceKind = NodeKind.of(node);
         if (sourceKind.isNull()) {
             return Optionals.wrap(null, targetKind);
@@ -1458,6 +1462,7 @@ public final class NodeMapper {
     private static Object _convertValue(Object node, Class<?> toBoxed,
                                         ValueSet set,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         String preferred = config.valueFormat(toBoxed);
         if (toBoxed.isInstance(node)) {
@@ -1486,6 +1491,7 @@ public final class NodeMapper {
 
     private static Object _convertValue(Object node, Class<?> toBoxed, ValueInfo target,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (toBoxed.isInstance(node)) {
             return deepCopy ? target.valueCopy(node) : node;
@@ -1514,6 +1520,7 @@ public final class NodeMapper {
     private static Object _convertFromExternal(Object node, ExternalNode<Object, Object> external,
                                                Class<?> toBoxed, Type type, boolean deepCopy,
                                                PathSegment ps, NodeConfig config, String consumedDiscriminator) {
+        NodeKind.requireObnt(node);
         switch (external.jsonType(node)) {
             case NULL:
                 return _convert(null, type, toBoxed, null, deepCopy, ps, config);
@@ -1542,6 +1549,7 @@ public final class NodeMapper {
     private static Object _convertExternal(Object node, Class<?> toBoxed,
                                            ExternalNode<Object, Object> target,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         try {
             Object result;
             if (node == null) return null;
@@ -1637,6 +1645,7 @@ public final class NodeMapper {
 
     private static Object _convertOneOf(Object node, Class<?> toBoxed,
                                         OneOfInfo oneOfInfo, boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         LazyTypeInfo target;
         if (oneOfInfo.hasDiscriminator && oneOfInfo.scope != OneOf.Scope.CURRENT) {
             throw new BindingException("oneOf scope '" + oneOfInfo.scope + "' is not supported", ps);
@@ -1737,6 +1746,7 @@ public final class NodeMapper {
     @SuppressWarnings("unchecked")
     private static Object _deepCopy(Object node, Type toType, Class<?> toBoxed, PathSegment ps,
                                     NodeConfig config) {
+        NodeKind.requireObnt(node);
         try {
             if (node == null) return null;
 
@@ -2360,6 +2370,7 @@ public final class NodeMapper {
                                            boolean deepCopy,
                                            PathSegment ps,
                                            NodeConfig config, String consumedDiscriminator) {
+        NodeKind.requireObnt(node);
         if (Map.class.isAssignableFrom(toBoxed)) {
             Map<String, Object> map = TypeRegistry.newMapContainer(
                     toBoxed, sourceInfo.gettableProperties.length, false);
@@ -2464,6 +2475,7 @@ public final class NodeMapper {
 
     @SuppressWarnings("unchecked")
     private static Object _convertToRaw(Object node, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         try {
             if (node == null) return null;
