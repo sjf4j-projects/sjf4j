@@ -88,4 +88,5 @@ class Jackson3GeneratorTest {
         generator.endObject();
         generator.close();
         assertEquals("{\"object\":{\"id\":1},\"items\":[true,{\"x\":null}]}", nested.toString());
-    }}
+    }
+}
