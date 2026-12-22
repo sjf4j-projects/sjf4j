@@ -133,19 +133,19 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
 
 
     /*
-     * Null / String
+     * Wire value / Null / String
      */
 
     /**
-     * Writes one complete JSON value without escaping or materializing an OBNT node.
-     * The caller is responsible for supplying valid JSON. Backends without raw
-     * JSON support may reject this operation.
+     * Writes a wire value without materializing an OBNT node.
+     * Backends that do not support wire values may reject this operation.
      *
-     * @param json the complete encoded JSON value
+     * @param value the wire value to write
      * @throws IOException if writing fails
      */
-    public void writeRawValue(String json) throws IOException {
-        throw new BindingException("raw JSON values are not supported by backend '" + backend + "'");
+    public void writeWireValue(WireValue value) throws IOException {
+        Asserts.notNull(value, "value");
+        throw new BindingException("wire values are not supported by backend '" + backend + "'");
     }
 
     /** Writes a JSON-semantic null value. */
@@ -304,9 +304,8 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
     }
 
     /**
-     * Writes a raw JSON value without POJO, external-node, or ValueCodec binding.
+     * Writes a raw data value without POJO, external-node, or ValueCodec binding.
      * Accepts JSON scalars, maps with String keys, and lists of raw values.
-     * Raw denotes a data value, not unescaped JSON text.
      * Object null omission follows the supplied config; array nulls remain.
      */
     public void writeRaw(Object raw, NodeConfig config) throws IOException {

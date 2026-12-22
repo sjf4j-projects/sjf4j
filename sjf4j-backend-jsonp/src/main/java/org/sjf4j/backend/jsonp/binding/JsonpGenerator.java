@@ -58,8 +58,8 @@ public final class JsonpGenerator extends StreamingGenerator {
     }
 
     @Override
-    public void writeRawValue(String json) throws IOException {
-        Asserts.notNull(json, "json");
+    public void writeWireValue(WireValue value) throws IOException {
+        String json = Asserts.notNull(value, "value").toString();
         try (JsonParser parser = Json.createParser(new StringReader(json))) {
             while (parser.hasNext()) {
                 switch (parser.next()) {

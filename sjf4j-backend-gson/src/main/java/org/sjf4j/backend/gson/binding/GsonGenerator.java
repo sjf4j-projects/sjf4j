@@ -7,7 +7,7 @@ import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
 
-/** StreamingGenerator backed directly by a Gson {@link JsonWriter}. */
+/** A streaming generator backed directly by a Gson {@link JsonWriter}. */
 public final class GsonGenerator extends StreamingGenerator {
 
     private final JsonWriter writer;
@@ -47,8 +47,8 @@ public final class GsonGenerator extends StreamingGenerator {
     }
 
     @Override
-    public void writeRawValue(String json) throws IOException {
-        writer.jsonValue(Asserts.notNull(json, "json"));
+    public void writeWireValue(WireValue value) throws IOException {
+        writer.jsonValue(Asserts.notNull(value, "value").toString());
     }
 
     @Override

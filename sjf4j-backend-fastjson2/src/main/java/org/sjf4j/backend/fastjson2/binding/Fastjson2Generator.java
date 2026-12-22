@@ -21,7 +21,7 @@ import java.time.OffsetTime;
 import java.time.ZonedDateTime;
 import java.time.ZoneOffset;
 
-/** StreamingGenerator backed directly by a Fastjson2 {@link JSONWriter}. */
+/** A streaming generator backed directly by a Fastjson2 {@link JSONWriter}. */
 public final class Fastjson2Generator extends StreamingGenerator {
 
     private final JSONWriter writer;
@@ -129,8 +129,8 @@ public final class Fastjson2Generator extends StreamingGenerator {
     }
 
     @Override
-    public void writeRawValue(String json) {
-        writer.writeRaw(Asserts.notNull(json, "json"));
+    public void writeWireValue(WireValue value) {
+        writer.writeRaw(Asserts.notNull(value, "value").toBytes());
     }
 
     @Override
