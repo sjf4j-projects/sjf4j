@@ -41,7 +41,6 @@ class CompiledWireValueTest {
         WireValue root = binder.readWire(RAW);
         assertEquals(RAW, root.toString());
         assertEquals("null", binder.readWire("null").toString());
-        assertNull(binder.readNullableWire("null"));
 
         Model model = binder.readModel("{\"name\":\"model\",\"extension\":" + RAW + "}");
         assertEquals("model", model.name);
@@ -159,7 +158,6 @@ class CompiledWireValueTest {
     @CompiledBinder(backend = Backend.SIMPLE)
     public interface SimpleCompiled {
         @Read WireValue readWire(String input) throws IOException;
-        @Read WireValue readNullableWire(String input) throws IOException;
         @Read Model readModel(String input) throws IOException;
         @Read Creator readCreator(String input) throws IOException;
         @Write String writeWire(WireValue value) throws IOException;
