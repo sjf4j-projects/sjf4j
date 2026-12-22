@@ -388,6 +388,12 @@ public class JsonObject extends JsonContainer {
      * nested values retain their original references.
      */
     public Map<String, Object> toMap() {
+        for (PropertyInfo propertyInfo : pi == null ? new PropertyInfo[0] : pi.gettableProperties) {
+            NodeKind.requireObnt(propertyInfo.invokeGetter(this));
+        }
+        if (dynamicMembers != null) {
+            for (Object value : dynamicMembers.values()) NodeKind.requireObnt(value);
+        }
         Map<String, Object> merged = new LinkedHashMap<>();
         if (pi != null) {
             for (PropertyInfo propertyInfo : pi.gettableProperties){
@@ -1139,6 +1145,9 @@ public class JsonObject extends JsonContainer {
      */
     public JsonObject copy() {
         if (getClass() == JsonObject.class) {
+            if (dynamicMembers != null) {
+                for (Object value : dynamicMembers.values()) NodeKind.requireObnt(value);
+            }
             return dynamicMembers == null ? new JsonObject() : new JsonObject(dynamicMembers);
         }
         return NodeMapper.copy(this);
