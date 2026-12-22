@@ -98,6 +98,11 @@ public final class Jackson3Generator extends StreamingGenerator {
      */
 
     @Override
+    public void writeRawValue(String json) throws IOException {
+        generator.writeRawValue(Asserts.notNull(json, "json"));
+    }
+
+    @Override
     public void writeNull() throws IOException {
         generator.writeNull();
     }

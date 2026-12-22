@@ -136,6 +136,18 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
      * Null / String
      */
 
+    /**
+     * Writes one complete JSON value without escaping or materializing an OBNT node.
+     * The caller is responsible for supplying valid JSON. Backends without raw
+     * JSON support may reject this operation.
+     *
+     * @param json the complete encoded JSON value
+     * @throws IOException if writing fails
+     */
+    public void writeRawValue(String json) throws IOException {
+        throw new BindingException("raw JSON values are not supported by backend '" + backend + "'");
+    }
+
     /** Writes a JSON-semantic null value. */
     public abstract void writeNull() throws IOException;
 

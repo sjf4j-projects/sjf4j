@@ -129,6 +129,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
     }
 
     @Override
+    public void writeRawValue(String json) {
+        writer.writeRaw(Asserts.notNull(json, "json"));
+    }
+
+    @Override
     public void writeNull() {
         writer.writeNull();
     }

@@ -69,6 +69,11 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     @Override
+    public void writeRawValue(String json) throws IOException {
+        writer.write(Asserts.notNull(json, "json"));
+    }
+
+    @Override
     public void writeStringValue(String value) throws IOException {
         _writeQuoted(value);
     }

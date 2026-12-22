@@ -1,11 +1,14 @@
 package org.sjf4j.backend.jsonp.binding;
 
+import jakarta.json.Json;
 import jakarta.json.stream.JsonGenerator;
+import jakarta.json.stream.JsonParser;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
@@ -52,6 +55,47 @@ public final class JsonpGenerator extends StreamingGenerator {
     @Override
     public void writeName(String name) throws IOException {
         generator.writeKey(Asserts.notNull(name, "name"));
+    }
+
+    @Override
+    public void writeRawValue(String json) throws IOException {
+        Asserts.notNull(json, "json");
+        try (JsonParser parser = Json.createParser(new StringReader(json))) {
+            while (parser.hasNext()) {
+                switch (parser.next()) {
+                    case START_OBJECT:
+                        generator.writeStartObject();
+                        break;
+                    case END_OBJECT:
+                    case END_ARRAY:
+                        generator.writeEnd();
+                        break;
+                    case START_ARRAY:
+                        generator.writeStartArray();
+                        break;
+                    case KEY_NAME:
+                        generator.writeKey(parser.getString());
+                        break;
+                    case VALUE_STRING:
+                        generator.write(parser.getString());
+                        break;
+                    case VALUE_NUMBER:
+                        generator.write(parser.getBigDecimal());
+                        break;
+                    case VALUE_TRUE:
+                        generator.write(true);
+                        break;
+                    case VALUE_FALSE:
+                        generator.write(false);
+                        break;
+                    case VALUE_NULL:
+                        generator.writeNull();
+                        break;
+                    default:
+                        throw new IOException("unsupported JSON-P parser event");
+                }
+            }
+        }
     }
 
     @Override

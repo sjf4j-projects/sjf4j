@@ -47,6 +47,11 @@ public final class GsonGenerator extends StreamingGenerator {
     }
 
     @Override
+    public void writeRawValue(String json) throws IOException {
+        writer.jsonValue(Asserts.notNull(json, "json"));
+    }
+
+    @Override
     public void writeNull() throws IOException {
         writer.nullValue();
     }
