@@ -1,7 +1,6 @@
 package org.sjf4j.path;
 
 import org.sjf4j.NodeConfig;
-import org.sjf4j.NodeKind;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonType;
@@ -1527,7 +1526,6 @@ public class JsonPath {
      * preserving present-null matches.
      */
     Object _findOne(Object container, int startIdx, int endExclusive, NodeWalker.Access acc) {
-        NodeKind.requireObnt(container);
         Object node = container;
         for (int i = startIdx; i < endExclusive; i++) {
             if (node == null) return NodeWalker.MISSING;
@@ -1576,7 +1574,6 @@ public class JsonPath {
 
     /** Converts only the terminal selection of a singular value expression to ValueRaw. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
-        NodeKind.requireObnt(container);
         if (end <= 1) {
             return container == NodeWalker.MISSING ? access.missingValueRaw()
                     : NodeMapper.toValueRaw(container, null, access, NodeConfig.DEFAULT);
@@ -1607,7 +1604,6 @@ public class JsonPath {
      */
     private <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
                               List<T> result, Function<Object, T> converter, TravAccess acc, boolean nested) {
-        NodeKind.requireObnt(current);
         Object node = current;
         for (int i = startIdx; i < endExclusive; i++) {
             if (node == null) return;
