@@ -67,12 +67,14 @@ public final class TypeSystem {
 
     private final TypeMirror jsonObjectType;
     private final TypeMirror jsonArrayType;
+    
+    private final TypeMirror wireValueType;
 
     private final TypeMirror jackson2NodeType;
     private final TypeMirror jackson3NodeType;
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
-    private final TypeMirror wireValueType;
+    
     private final CompiledMetadata metadata;
 
     public TypeSystem(Types typeUtils, Elements elements, CompiledMetadata metadata) {
@@ -96,12 +98,13 @@ public final class TypeSystem {
         this.setType = requiredType(Set.class.getName());
         this.jsonObjectType = requiredType(JsonObject.class.getName());
         this.jsonArrayType = requiredType(JsonArray.class.getName());
+        
+        this.wireValueType = requiredType(WireValue.class.getName());
 
         this.jackson3NodeType = optionalType(JACKSON3_NODE);
         this.jackson2NodeType = optionalType(JACKSON2_NODE);
         this.gsonNodeType = optionalType(GSON_NODE);
         this.jsonpNodeType = optionalType(JSONP_NODE);
-        this.wireValueType = requiredType(WireValue.class.getName());
     }
 
     /*
