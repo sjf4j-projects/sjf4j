@@ -10,7 +10,6 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.concurrent.atomic.AtomicInteger;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -71,4 +70,5 @@ class JsonpGeneratorTest {
         assertThrows(BindingException.class,
                 () -> generator.writeWireValue(new WireValue("true")));
         generator.close();
-    }}
+    }
+}
