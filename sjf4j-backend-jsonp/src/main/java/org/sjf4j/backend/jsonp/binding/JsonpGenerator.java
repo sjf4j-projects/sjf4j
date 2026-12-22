@@ -59,6 +59,7 @@ public final class JsonpGenerator extends StreamingGenerator {
 
     @Override
     public void writeWireValue(WireValue value) throws IOException {
+        // JSON-P has no raw-value operation, so copy the parsed value through its generator.
         String json = Asserts.notNull(value, "value").toString();
         try (JsonParser parser = Json.createParser(new StringReader(json))) {
             while (parser.hasNext()) {

@@ -137,7 +137,7 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
      */
 
     /**
-     * Writes a wire value without materializing an OBNT node.
+     * Writes a complete wire value without materializing an OBNT node.
      * Backends that do not support wire values may reject this operation.
      *
      * @param value the wire value to write

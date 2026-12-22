@@ -19,7 +19,9 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     private final Writer writer;
 
     /**
-     * Creates writer over output characters.
+     * Creates a writer for the supplied character output.
+     * @param binder the associated binder
+     * @param output the character output
      */
     public SimpleJsonGenerator(Binder<?, ?> binder, Writer output) {
         super(Backend.SIMPLE);
@@ -27,7 +29,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Starts object scope.
+     * Begins an object value.
      */
     @Override
     public void beginObject() throws IOException {
@@ -35,7 +37,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Ends object scope.
+     * Ends the current object.
      */
     @Override
     public void endObject() throws IOException {
@@ -43,7 +45,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Starts array scope.
+     * Begins an array value.
      */
     @Override
     public void beginArray() throws IOException {
@@ -51,7 +53,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Ends array scope.
+     * Ends the current array.
      */
     @Override
     public void endArray() throws IOException {
@@ -59,7 +61,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Writes object member name.
+     * Writes an object member name.
      */
     @Override
     public void writeName(String name) throws IOException {
@@ -131,7 +133,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Writes null value.
+     * Writes a null value.
      */
     @Override
     public void writeNull() throws IOException {
@@ -149,7 +151,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
     }
 
     /**
-     * Flushes writer output.
+     * Flushes pending output.
      */
     @Override
     public void flush() throws IOException {
