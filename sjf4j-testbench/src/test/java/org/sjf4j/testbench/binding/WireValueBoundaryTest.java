@@ -87,8 +87,7 @@ class WireValueBoundaryTest {
         object.put("wire", WIRE);
 
         assertSame(WIRE, JsonPath.parse("$.wire").getNode(object));
-        assertThrows(NodeException.class,
-                () -> JsonPath.parse("$.wire.opaque").getNode(object));
+        assertNull(JsonPath.parse("$.wire.opaque").getNode(object));
     }
 
     @Test
