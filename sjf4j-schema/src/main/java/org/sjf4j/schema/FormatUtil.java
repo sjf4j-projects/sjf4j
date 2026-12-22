@@ -8,6 +8,7 @@ import java.net.URI;
 
 final class FormatUtil {
 
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
     private static final IcuIdnaBridge ICU = IcuIdnaBridge.create();
 
     private FormatUtil() {
@@ -32,16 +33,113 @@ final class FormatUtil {
         if (_isAsciiOnly(value)) {
             return requireAbsolute ? validateUri(value) : validateUriReference(value);
         }
+        if (!_isValidIriUnicode(value)) return false;
         try {
-            // Internationalize only the host; the Java URI parser accepts
-            // Unicode in path/query/fragment. Authority grammar is common to
-            // RFC 3986 and RFC 3987, so reuse the same validation.
-            String normalized = convertIriToAscii(value);
+            // Convert the internationalized host first, then percent-encode
+            // remaining Unicode so java.net.URI can validate URI structure.
+            String normalized = _encodeIriUnicode(convertIriToAscii(value));
             if (_isEmptyAuthorityAndPath(normalized, requireAbsolute)) return true;
-            return _validateParsedUri(new URI(normalized), requireAbsolute, false);
+            return _validateParsedUri(new URI(normalized), requireAbsolute, true);
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Checks the RFC 3987 Unicode character classes before delegating the
+     * URI structure and ASCII grammar to {@link java.net.URI}.
+     *
+     * <p>UCSCHAR is permitted in every IRI component. IPRIVATE is permitted
+     * only in the query component (RFC 3987, sections 2.2 and 2.2.2).
+     * Percent-encoded octets remain the URI parser's responsibility.
+     */
+    private static boolean _isValidIriUnicode(String value) {
+        boolean query = false;
+        boolean fragment = false;
+        for (int i = 0; i < value.length();) {
+            char ch = value.charAt(i);
+            if (ch == '#') {
+                fragment = true;
+                query = false;
+                i++;
+            } else if (ch == '?' && !fragment) {
+                query = true;
+                i++;
+            } else if (ch < 0x80) {
+                i++;
+            } else {
+                int cp = value.codePointAt(i);
+                if (_isIPrivate(cp)) {
+                    if (!query) return false;
+                } else if (!_isUcsChar(cp)) {
+                    return false;
+                }
+                i += Character.charCount(cp);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Converts remaining non-ASCII IRI characters to their UTF-8 percent-encoded
+     * form after IDNA has converted the internationalized host. This gives
+     * {@link java.net.URI} an ASCII URI while preserving RFC 3987 validation.
+     */
+    private static String _encodeIriUnicode(String value) {
+        StringBuilder result = null;
+        for (int i = 0; i < value.length();) {
+            char ch = value.charAt(i);
+            if (ch < 0x80) {
+                if (result != null) result.append(ch);
+                i++;
+            } else {
+                int cp = value.codePointAt(i);
+                if (result == null) {
+                    result = new StringBuilder(value.length() + 16);
+                    result.append(value, 0, i);
+                }
+                _appendUtf8PercentEncoded(result, cp);
+                i += Character.charCount(cp);
+            }
+        }
+        return result == null ? value : result.toString();
+    }
+
+    private static void _appendUtf8PercentEncoded(StringBuilder result, int cp) {
+        if (cp <= 0x7FF) {
+            _appendPercentByte(result, 0xC0 | (cp >> 6));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        } else if (cp <= 0xFFFF) {
+            _appendPercentByte(result, 0xE0 | (cp >> 12));
+            _appendPercentByte(result, 0x80 | ((cp >> 6) & 0x3F));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        } else {
+            _appendPercentByte(result, 0xF0 | (cp >> 18));
+            _appendPercentByte(result, 0x80 | ((cp >> 12) & 0x3F));
+            _appendPercentByte(result, 0x80 | ((cp >> 6) & 0x3F));
+            _appendPercentByte(result, 0x80 | (cp & 0x3F));
+        }
+    }
+
+    private static void _appendPercentByte(StringBuilder result, int value) {
+        result.append('%')
+                .append(HEX[(value >> 4) & 0x0F])
+                .append(HEX[value & 0x0F]);
+    }
+
+    /** RFC 3987 UCSCHAR ranges (Appendix A), excluding private-use code points. */
+    private static boolean _isUcsChar(int cp) {
+        return (cp >= 0xA0 && cp <= 0xD7FF)
+                || (cp >= 0xF900 && cp <= 0xFDCF)
+                || (cp >= 0xFDF0 && cp <= 0xFFEF)
+                || (cp >= 0x10000 && cp <= 0xDFFFD && (cp & 0xFFFF) <= 0xFFFD)
+                || (cp >= 0xE1000 && cp <= 0xEFFFD);
+    }
+
+    /** RFC 3987 IPRIVATE ranges, valid only in the query component. */
+    private static boolean _isIPrivate(int cp) {
+        return (cp >= 0xE000 && cp <= 0xF8FF)
+                || (cp >= 0xF0000 && cp <= 0x10FFFD && (cp & 0xFFFF) <= 0xFFFD);
     }
 
     static boolean validateUri(String value) {
