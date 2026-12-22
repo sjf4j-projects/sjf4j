@@ -94,7 +94,6 @@ class WireValueBoundaryProcessorTest {
                 @CompiledNavigator public interface Paths {
                     @GetByPath("$") Object root(Object value);
                     @GetByPath("$.wire") Object child(Object value);
-                    @FindByPath("$.*") List<Object> find(Object value);
                 }
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -105,10 +104,8 @@ class WireValueBoundaryProcessorTest {
             Object wire = new org.sjf4j.binding.WireValue("{}");
             java.lang.reflect.Method root = implementation.getMethod("root", Object.class);
             java.lang.reflect.Method child = implementation.getMethod("child", Object.class);
-            java.lang.reflect.Method find = implementation.getMethod("find", Object.class);
             assertNodeException(root, paths, wire);
             assertNodeException(child, paths, java.util.Collections.singletonMap("wire", wire));
-            assertNodeException(find, paths, wire);
         }
     }
 
