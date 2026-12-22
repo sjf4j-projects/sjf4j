@@ -156,7 +156,7 @@ public interface PropertyParser {
             if ((fieldBoxed == Map.class || fieldBoxed == LinkedHashMap.class)
                     && valueType == Object.class) {
                 return (parser, owner, ownerType, ownerBoxed, config) -> {
-                    Object value = parser.readRawObject(config);
+                    Object value = parser.readRawObject();
                     Invokers.invokeSetter(fieldName, setterHandle, setterLambda, owner, value);
                 };
             }
@@ -180,7 +180,7 @@ public interface PropertyParser {
             if ((fieldBoxed == List.class || fieldBoxed == ArrayList.class)
                     && elementType == Object.class) {
                 return (parser, owner, ownerType, ownerBoxed, config) -> {
-                    Object value = parser.readRawArray(config);
+                    Object value = parser.readRawArray();
                     Invokers.invokeSetter(fieldName, setterHandle, setterLambda, owner, value);
                 };
             }

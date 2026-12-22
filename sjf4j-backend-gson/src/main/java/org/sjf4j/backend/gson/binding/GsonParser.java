@@ -3,7 +3,6 @@ package org.sjf4j.backend.gson.binding;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
@@ -28,7 +27,11 @@ public final class GsonParser extends StreamingParser {
      * @param reader the Gson reader
      */
     public GsonParser(JsonReader reader) {
-        super(Backend.GSON);
+        this(reader, false);
+    }
+
+    public GsonParser(JsonReader reader, boolean exactNumbers) {
+        super(Backend.GSON, exactNumbers);
         this.reader = Asserts.notNull(reader, "reader");
     }
 
@@ -170,27 +173,13 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
-        return readRaw(reader, config.exactNumbers);
-    }
-
-    @Override
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
-        return readRawObject(reader, config.exactNumbers);
-    }
-
-    @Override
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
-        return readRawArray(reader, config.exactNumbers);
-    }
-
-    private static Object readRaw(JsonReader reader, boolean exactNumbers) throws IOException {
+    public Object readRaw() throws IOException {
         JsonToken token = reader.peek();
         switch (token) {
             case BEGIN_OBJECT:
-                return _readRawObject(reader, exactNumbers);
+                return _readRawObject();
             case BEGIN_ARRAY:
-                return _readRawArray(reader, exactNumbers);
+                return _readRawArray();
             case STRING:
                 return reader.nextString();
             case NUMBER:
@@ -206,7 +195,8 @@ public final class GsonParser extends StreamingParser {
         }
     }
 
-    private static Map<String, Object> readRawObject(JsonReader reader, boolean exactNumbers) throws IOException {
+    @Override
+    public Map<String, Object> readRawObject() throws IOException {
         JsonToken token = reader.peek();
         if (token == JsonToken.NULL) {
             reader.nextNull();
@@ -215,10 +205,11 @@ public final class GsonParser extends StreamingParser {
         if (token != JsonToken.BEGIN_OBJECT) {
             throw new BindingException("expected raw object or null, but was '" + token + "'");
         }
-        return _readRawObject(reader, exactNumbers);
+        return _readRawObject();
     }
 
-    private static List<Object> readRawArray(JsonReader reader, boolean exactNumbers) throws IOException {
+    @Override
+    public List<Object> readRawArray() throws IOException {
         JsonToken token = reader.peek();
         if (token == JsonToken.NULL) {
             reader.nextNull();
@@ -227,25 +218,25 @@ public final class GsonParser extends StreamingParser {
         if (token != JsonToken.BEGIN_ARRAY) {
             throw new BindingException("expected raw array or null, but was '" + token + "'");
         }
-        return _readRawArray(reader, exactNumbers);
+        return _readRawArray();
     }
 
 
-    private static Map<String, Object> _readRawObject(JsonReader reader, boolean exactNumbers) throws IOException {
+    private Map<String, Object> _readRawObject() throws IOException {
         Map<String, Object> value = new LinkedHashMap<>();
         reader.beginObject();
         while (reader.hasNext()) {
-            value.put(reader.nextName(), readRaw(reader, exactNumbers));
+            value.put(reader.nextName(), readRaw());
         }
         reader.endObject();
         return value;
     }
 
-    private static List<Object> _readRawArray(JsonReader reader, boolean exactNumbers) throws IOException {
+    private List<Object> _readRawArray() throws IOException {
         List<Object> value = new ArrayList<>();
         reader.beginArray();
         while (reader.hasNext()) {
-            value.add(readRaw(reader, exactNumbers));
+            value.add(readRaw());
         }
         reader.endArray();
         return value;

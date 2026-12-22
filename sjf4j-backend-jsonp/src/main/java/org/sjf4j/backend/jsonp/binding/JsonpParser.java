@@ -2,7 +2,6 @@ package org.sjf4j.backend.jsonp.binding;
 
 import jakarta.json.stream.JsonParser;
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
@@ -35,7 +34,11 @@ public final class JsonpParser extends StreamingParser {
      * @param parser the JSON-P parser
      */
     public JsonpParser(JsonParser parser) {
-        super(Backend.JSONP);
+        this(parser, false);
+    }
+
+    public JsonpParser(JsonParser parser, boolean exactNumbers) {
+        super(Backend.JSONP, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
         try {
             current = parser.currentEvent();
@@ -235,19 +238,19 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
+    public Object readRaw() throws IOException {
         if (current == null) {
             throw new BindingException("unexpected token 'EOF'");
         }
         switch (current) {
             case START_OBJECT:
-                return _readRawObject(config);
+                return _readRawObject();
             case START_ARRAY:
-                return _readRawArray(config);
+                return _readRawArray();
             case VALUE_STRING:
                 return readString();
             case VALUE_NUMBER:
-                return _readNumber(config.exactNumbers);
+                return _readNumber(exactNumbers);
             case VALUE_TRUE:
             case VALUE_FALSE:
                 return readBooleanValue();
@@ -265,7 +268,7 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
+    public Map<String, Object> readRawObject() throws IOException {
         if (current == JsonParser.Event.VALUE_NULL) {
             advance();
             return null;
@@ -273,11 +276,11 @@ public final class JsonpParser extends StreamingParser {
         if (current != JsonParser.Event.START_OBJECT) {
             throw new BindingException("expected raw object or null");
         }
-        return _readRawObject(config);
+        return _readRawObject();
     }
 
     @Override
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
+    public List<Object> readRawArray() throws IOException {
         if (current == JsonParser.Event.VALUE_NULL) {
             advance();
             return null;
@@ -285,24 +288,24 @@ public final class JsonpParser extends StreamingParser {
         if (current != JsonParser.Event.START_ARRAY) {
             throw new BindingException("expected raw array or null");
         }
-        return _readRawArray(config);
+        return _readRawArray();
     }
 
-    private Map<String, Object> _readRawObject(NodeConfig config) throws IOException {
+    private Map<String, Object> _readRawObject() throws IOException {
         advance();
         Map<String, Object> value = new LinkedHashMap<>();
         String name;
         while ((name = nextName()) != null) {
-            value.put(name, readRaw(config));
+            value.put(name, readRaw());
         }
         return value;
     }
 
-    private List<Object> _readRawArray(NodeConfig config) throws IOException {
+    private List<Object> _readRawArray() throws IOException {
         advance();
         List<Object> value = new ArrayList<>();
         while (nextElement()) {
-            value.add(readRaw(config));
+            value.add(readRaw());
         }
         return value;
     }

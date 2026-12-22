@@ -63,7 +63,7 @@ public final class JsonpBinder extends Binder<JsonpParser, JsonpGenerator> {
      * @return a SJF4J streaming reader
      */
     public JsonpParser createParser(JsonParser parser) {
-        return new JsonpParser(Asserts.notNull(parser, "parser"));
+        return new JsonpParser(Asserts.notNull(parser, "parser"), config.exactNumbers);
     }
 
     @Override
@@ -71,7 +71,7 @@ public final class JsonpBinder extends Binder<JsonpParser, JsonpGenerator> {
         Reader protectedInput = new FilterReader(Asserts.notNull(input, "input")) {
             @Override public void close() { /* Caller owns input. */ }
         };
-        return createParser(provider.createParser(protectedInput));
+        return new JsonpParser(provider.createParser(protectedInput), config.exactNumbers);
     }
 
     /**

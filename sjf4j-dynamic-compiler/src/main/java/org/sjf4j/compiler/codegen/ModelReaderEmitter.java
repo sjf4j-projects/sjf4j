@@ -24,7 +24,7 @@ final class ModelReaderEmitter {
         sources.put(packageName + ".ModelReader", "package " + packageName + ";\n"
                 + "import org.sjf4j.JsonType;\n"
                 + "import org.sjf4j.InternalAccess;\n"
-                + "import org.sjf4j.NodeConfig;\n"
+
                 + "import org.sjf4j.binding.StreamingParser;\n"
                 + "import org.sjf4j.exception.BindingException;\n"
                 + "import java.io.IOException;\n"
@@ -52,7 +52,7 @@ final class ModelReaderEmitter {
         }
         switch (plan.kind) {
             case ANY:
-                out.append("    return parser.readRaw(NodeConfig.EXACT_NUMBERS);\n");
+                out.append("    return parser.readRaw();\n");
                 break;
             case STRING:
                 expect(out, "STRING");
@@ -70,7 +70,7 @@ final class ModelReaderEmitter {
                 if (plan.item.kind == ModelPlan.Kind.ANY) {
                     if (plan.nullable) out.append("    if (parser.readIfNull()) return null;\n");
                     expect(out, "ARRAY");
-                    out.append("    return parser.readRawArray(NodeConfig.EXACT_NUMBERS);\n");
+                    out.append("    return parser.readRawArray();\n");
                 } else {
                     if (plan.nullable) {
                         out.append("    if (!parser.beginArray()) return null;\n");
@@ -126,7 +126,7 @@ final class ModelReaderEmitter {
         out.append("        default:\n");
         if (dynamic) {
             out.append("          if (dynamic == null) dynamic = new LinkedHashMap<>();\n")
-                    .append("          dynamic.put(name, parser.readRaw(NodeConfig.EXACT_NUMBERS));\n")
+                    .append("          dynamic.put(name, parser.readRaw());\n")
                     .append("          break;\n");
         } else {
             out.append("          throw new BindingException(\"unknown projected property '\" + name + \"'\");\n");

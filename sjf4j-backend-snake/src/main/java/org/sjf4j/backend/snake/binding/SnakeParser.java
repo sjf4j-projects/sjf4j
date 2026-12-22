@@ -1,6 +1,5 @@
 package org.sjf4j.backend.snake.binding;
 
-import org.sjf4j.NodeConfig;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingParser;
@@ -65,7 +64,11 @@ public final class SnakeParser extends StreamingParser {
      * @param parser the SnakeYAML parser
      */
     public SnakeParser(Parser parser) {
-        super(Backend.SNAKE);
+        this(parser, false);
+    }
+
+    public SnakeParser(Parser parser, boolean exactNumbers) {
+        super(Backend.SNAKE, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
     }
 
@@ -432,10 +435,10 @@ public final class SnakeParser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
+    public Object readRaw() throws IOException {
         JsonType token = peek();
         if (token != JsonType.OBJECT && token != JsonType.ARRAY) {
-            return readRawScalar(token, config.exactNumbers);
+            return readRawScalar(token);
         }
 
         RawFrame root = startRawContainer(token);
@@ -455,7 +458,7 @@ public final class SnakeParser extends StreamingParser {
                     frame.object.put(name, child.value());
                     frames.push(child);
                 } else {
-                    frame.object.put(name, readRawScalar(token, config.exactNumbers));
+                    frame.object.put(name, readRawScalar(token));
                 }
             } else {
                 if (!nextElement()) {
@@ -468,7 +471,7 @@ public final class SnakeParser extends StreamingParser {
                     frame.array.add(child.value());
                     frames.push(child);
                 } else {
-                    frame.array.add(readRawScalar(token, config.exactNumbers));
+                    frame.array.add(readRawScalar(token));
                 }
             }
         }
@@ -649,7 +652,7 @@ public final class SnakeParser extends StreamingParser {
         throw expected("container", token);
     }
 
-    private Object readRawScalar(JsonType token, boolean exactNumbers) throws IOException {
+    private Object readRawScalar(JsonType token) throws IOException {
         if (token != JsonType.STRING && token != JsonType.NUMBER
                 && token != JsonType.BOOLEAN && token != JsonType.NULL) {
             throw expected("value", token);

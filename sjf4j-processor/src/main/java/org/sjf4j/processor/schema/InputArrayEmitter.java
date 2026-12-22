@@ -148,7 +148,7 @@ final class InputArrayEmitter {
             if (item != null) input.line("if (!" + results.get(new Probe(item.check, true)) + ") " + input.fail(item.check.diagnostic));
         } else {
             String raw = input.locals.newName("candidate");
-            input.line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+            input.line("Object " + raw + " = parser.readRaw();");
             input.append(input.nodes.emitInputMatch(predicate, raw, input.strict, matches + "++;"));
             if (item != null) input.append(input.nodes.emitRoot(item.check, SchemaValue.dynamic(), raw, input.strict, input.failure));
         }

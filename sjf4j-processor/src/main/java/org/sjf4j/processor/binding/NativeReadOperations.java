@@ -251,16 +251,16 @@ public abstract class NativeReadOperations {
     }
 
     /** Emits the portable raw value or container expression with the chosen numeric policy. */
-    protected final String readRaw(String parser, String config) {
-        return parser + ".readRaw(" + config + ")";
+    protected final String readRaw(String parser) {
+        return parser + ".readRaw()";
     }
 
-    protected final String readRawObject(String parser, String config) {
-        return parser + ".readRawObject(" + config + ")";
+    protected final String readRawObject(String parser) {
+        return parser + ".readRawObject()";
     }
 
-    protected final String readRawArray(String parser, String config) {
-        return parser + ".readRawArray(" + config + ")";
+    protected final String readRawArray(String parser) {
+        return parser + ".readRawArray()";
     }
 
     /** Emits matcher metadata from names and aliases, independent of their owner. */

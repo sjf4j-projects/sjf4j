@@ -89,7 +89,7 @@ public final class StreamingIO {
             }
 
             if (boxed == Object.class) {
-                return parser.readRaw(config);
+                return parser.readRaw();
             }
 
             /*
@@ -414,11 +414,11 @@ public final class StreamingIO {
         }
 
         if (raw == Map.class) {
-            return valueInfo.rawToValue(parser.readRawObject(config));
+            return valueInfo.rawToValue(parser.readRawObject());
         }
 
         if (raw == List.class) {
-            return valueInfo.rawToValue(parser.readRawArray(config));
+            return valueInfo.rawToValue(parser.readRawArray());
         }
 
         throw new BindingException("cannot read value with ValueCodec into type '" + raw.getName() + "'");
@@ -473,7 +473,7 @@ public final class StreamingIO {
                         InternalAccess.dynamicMembers(jojo, dynamic);
                     }
                 }
-                dynamic.put(name, parser.readRaw(config));
+                dynamic.put(name, parser.readRaw());
             } else {
                 if (!config.allowUnknownProperties && !pojoInfo.propertyLookup.containsKey(parser.currentName()))
                     throw new BindingException("unknown property '" + parser.currentName() + "'");
@@ -510,7 +510,7 @@ public final class StreamingIO {
             if (index == NameMatcher.UNKNOWN) {
                 if (pojoInfo.isJojo && pojoInfo.readDynamic) {
                     String name = parser.currentName();
-                    Object value = parser.readRaw(config);
+                    Object value = parser.readRaw();
                     state.acceptDynamic(name, value);
                     if (parentKey != null && parentKey.equals(name)) {
                         parentValue = value;
@@ -589,7 +589,7 @@ public final class StreamingIO {
                     }
                 } else if (deferred == null) {
                     deferred = property;
-                    deferredRaw = parser.readRaw(config);
+                    deferredRaw = parser.readRaw();
                 } else {
                     throw new BindingException("at most one OneOf field with scope=PARENT is supported per class");
                 }
@@ -708,7 +708,7 @@ public final class StreamingIO {
         // Exact raw container declarations have no generic work to do.
         // Route them before token probes or type metadata initialization.
         if (valueType == null && (type == Map.class || type == LinkedHashMap.class)) {
-            return parser.readRawObject(config);
+            return parser.readRawObject();
         }
 
         if (valueType == null) {
@@ -723,7 +723,7 @@ public final class StreamingIO {
         if ((boxed == Map.class || boxed == LinkedHashMap.class)
                 && valueType == Object.class
                 && (valueTi == null || valueTi == TypeInfo.NONE)) {
-            return parser.readRawObject(config);
+            return parser.readRawObject();
         }
 
         if (!parser.beginObject()) return null;
@@ -750,7 +750,7 @@ public final class StreamingIO {
                                         NodeConfig config) throws IOException {
         // Exact raw List targets have no generic metadata to resolve.
         if (elementType == null && (type == List.class || type == ArrayList.class)) {
-            return parser.readRawArray(config);
+            return parser.readRawArray();
         }
 
         if (elementType == null) {
@@ -764,7 +764,7 @@ public final class StreamingIO {
         if ((boxed == List.class || boxed == ArrayList.class)
                 && elementType == Object.class
                 && (elementTi == null || elementTi == TypeInfo.NONE)) {
-            return parser.readRawArray(config);
+            return parser.readRawArray();
         }
 
         if (!parser.beginArray()) return null;
@@ -987,7 +987,7 @@ public final class StreamingIO {
 
     /** Adopts the owned raw LinkedHashMap without copying its members. */
     public static JsonObject readJsonObject(StreamingParser parser, NodeConfig config) throws IOException {
-        Map<String, Object> raw = parser.readRawObject(config);
+        Map<String, Object> raw = parser.readRawObject();
         if (raw == null) return null;
         JsonObject result = new JsonObject();
         InternalAccess.dynamicMembers(result, (LinkedHashMap<String, Object>) raw);
@@ -996,7 +996,7 @@ public final class StreamingIO {
 
     /** Adopts the owned raw ArrayList without copying its elements. */
     public static JsonArray readJsonArray(StreamingParser parser, NodeConfig config) throws IOException {
-        List<Object> raw = parser.readRawArray(config);
+        List<Object> raw = parser.readRawArray();
         if (raw == null) return null;
         JsonArray result = new JsonArray();
         InternalAccess.dynamicElements(result, (ArrayList<Object>) raw);

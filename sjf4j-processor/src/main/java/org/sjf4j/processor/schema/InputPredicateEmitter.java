@@ -176,7 +176,7 @@ final class InputPredicateEmitter {
         input.line("case NULL: parser.readIfNull(); " + raw + " = null; break;");
         if (structural) {
             input.line("case OBJECT:");
-            input.line("case ARRAY: " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS); break;");
+            input.line("case ARRAY: " + raw + " = parser.readRaw(); break;");
         } else {
             input.line("case OBJECT: parser.skip(); " + raw + " = java.util.Collections.emptyMap(); break;");
             input.line("case ARRAY: parser.skip(); " + raw + " = java.util.Collections.emptyList(); break;");

@@ -154,7 +154,7 @@ final class SchemaMethodGenerator {
             if (document && method.kind != MethodPlan.Kind.ADAPTER) {
                 out.line("parser.beginDocument();");
                 if (method.kind == MethodPlan.Kind.RUNTIME) {
-                    out.line("Object " + value + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+                    out.line("Object " + value + " = parser.readRaw();");
                     out.line("parser.endDocument();");
                 }
             }

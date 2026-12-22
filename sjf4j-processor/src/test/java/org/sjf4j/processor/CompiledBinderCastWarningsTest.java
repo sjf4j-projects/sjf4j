@@ -46,9 +46,9 @@ class CompiledBinderCastWarningsTest {
                     sources, CodegenProcessor.class, "-Xlint:cast", "-Werror");
             assertTrue(result.success, backend + ": " + result.diagnostics());
             String generated = result.generatedSource("fixture/Binder_Impl.java");
-            assertFalse(generated.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), backend);
-            assertFalse(generated.contains("(Map<String,Object>) parser.readRawObject(NodeConfig.DEFAULT)"), backend);
-            assertFalse(generated.contains("(List<Object>) parser.readRawArray(NodeConfig.DEFAULT)"), backend);
+            assertFalse(generated.contains("(Object) parser.readRaw()"), backend);
+            assertFalse(generated.contains("(Map<String,Object>) parser.readRawObject()"), backend);
+            assertFalse(generated.contains("(List<Object>) parser.readRawArray()"), backend);
         }
     }
 }

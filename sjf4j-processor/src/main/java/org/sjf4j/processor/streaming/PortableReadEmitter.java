@@ -144,7 +144,7 @@ public final class PortableReadEmitter {
                 return rawReadExpression(value, parser, false);
 
             case RUNTIME:
-                if (context.types.isObject(value.type())) return parser + ".readRaw(" + readConfig() + ")";
+                if (context.types.isObject(value.type())) return parser + ".readRaw()";
                 return "(" + value.type() + ") " + STREAMING_IO + ".readNode(" + parser + ", "
                         + context.typeUtils.erasure(value.type()) + ".class, " + readConfig() + ")";
 
@@ -248,7 +248,7 @@ public final class PortableReadEmitter {
         out.line("String name;");
         out.beginBlock("while ((name = parser.nextName()) != null)");
         out.beginBlock("if (" + JavaWriter.stringLiteral(value.oneOfKey()) + ".equals(name))");
-        out.line("Object discriminator = parser.readRaw(" + readConfig() + ");");
+        out.line("Object discriminator = parser.readRaw();");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
@@ -289,7 +289,7 @@ public final class PortableReadEmitter {
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
         out.line("prefixNames[prefixSize] = name;");
-        out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
+        out.line("prefixValues[prefixSize++] = parser.readRaw();");
         out.endBlock();
         if (value.oneOfFallbackNull()) {
             out.line("return null;");
@@ -400,7 +400,7 @@ public final class PortableReadEmitter {
         out.line("dynamic = new java.util.LinkedHashMap<>();");
         out.line("org.sjf4j.InternalAccess.dynamicMembers(value, dynamic);");
         out.endBlock();
-        out.line("dynamic.put(unknownName, parser.readRaw(" + readConfig() + "));");
+        out.line("dynamic.put(unknownName, parser.readRaw());");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
         return true;
     }
@@ -537,8 +537,8 @@ public final class PortableReadEmitter {
     }
 
     private String rawReadExpression(TypePlan value, String parser, boolean map) {
-        String expression = map ? parser + ".readRawObject(" + readConfig() + ")"
-                : parser + ".readRawArray(" + readConfig() + ")";
+        String expression = map ? parser + ".readRawObject()"
+                : parser + ".readRawArray()";
         TypeElement container = context.elements.getTypeElement(map ? "java.util.Map" : "java.util.List");
         TypeMirror object = context.elements.getTypeElement("java.lang.Object").asType();
         TypeMirror sourceType = map

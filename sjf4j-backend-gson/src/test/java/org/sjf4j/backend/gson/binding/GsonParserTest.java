@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 
 import com.google.gson.stream.JsonReader;
 import org.junit.jupiter.api.Test;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
 
@@ -155,7 +154,7 @@ class GsonParserTest {
             try {
 
                 assertEquals(JsonType.OBJECT, parser.peek());
-                Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
+                Map<?, ?> value = (Map<?, ?>) parser.readRaw();
 
                 assertEquals(LinkedHashMap.class, value.getClass());
                 assertEquals(Arrays.asList("text", "number", "large", "decimal", "enabled", "empty", "nested", "items"),
@@ -181,7 +180,7 @@ class GsonParserTest {
         {
             GsonParser parser = parser("");
             try {
-                assertThrows(IOException.class, () -> parser.readRaw(NodeConfig.DEFAULT));
+                assertThrows(IOException.class, () -> parser.readRaw());
 
             } finally {
                 parser.close();
@@ -195,7 +194,7 @@ class GsonParserTest {
             GsonParser parser = parser("[{\"id\":7},\"next\"]");
             try {
                 assertTrue(parser.beginArray());
-                assertEquals(7, ((Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT)).get("id"));
+                assertEquals(7, ((Map<?, ?>) parser.readRaw()).get("id"));
                 assertEquals(JsonType.STRING, parser.peek());
                 assertEquals("next", parser.readString());
                 assertFalse(parser.nextElement());
@@ -270,7 +269,7 @@ class GsonParserTest {
             arrayJson.append(']');
 
             try (GsonParser p = parser(objectJson.toString())) {
-                Map<String, Object> result = p.readRawObject(NodeConfig.DEFAULT);
+                Map<String, Object> result = p.readRawObject();
                 assertEquals(LinkedHashMap.class, result.getClass());
                 assertEquals(size, result.size());
                 for (int i = 0; i < size; i++) {
@@ -280,7 +279,7 @@ class GsonParserTest {
                 p.endDocument();
             }
             try (GsonParser p = parser(arrayJson.toString())) {
-                List<Object> result = p.readRawArray(NodeConfig.DEFAULT);
+                List<Object> result = p.readRawArray();
                 assertEquals(ArrayList.class, result.getClass());
                 assertEquals(size, result.size());
                 for (int i = 0; i < size; i++) {
@@ -291,7 +290,7 @@ class GsonParserTest {
         }
 
         try (GsonParser p = parser("{\"a\":1,\"b\":2,\"c\":3,\"a\":4,\"d\":[null,{\"ok\":true}]}")) {
-            Map<String, Object> result = p.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> result = p.readRawObject();
             assertEquals(Arrays.asList("a", "b", "c", "d"),
                     new ArrayList<>(result.keySet()));
             assertEquals(4, ((Number) result.get("a")).intValue());

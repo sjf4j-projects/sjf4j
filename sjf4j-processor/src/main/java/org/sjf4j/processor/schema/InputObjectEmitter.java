@@ -549,7 +549,7 @@ final class InputObjectEmitter {
         List<String> selected = conditions;
         input.open("if (" + String.join(" || ", selected) + ")");
         String raw = input.locals.newName("member");
-        input.line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        input.line("Object " + raw + " = parser.readRaw();");
         for (int i = 0; i < checks.size(); i++) {
             input.open("if (" + selected.get(i) + ")");
             input.append(input.nodes.emitRoot(checks.get(i), SchemaValue.dynamic(), raw, input.strict, input.failure));

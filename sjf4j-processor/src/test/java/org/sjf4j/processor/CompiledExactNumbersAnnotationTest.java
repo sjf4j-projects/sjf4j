@@ -101,32 +101,29 @@ class CompiledExactNumbersAnnotationTest {
                                 .filter(f -> f.getType() == Fastjson2Binder.class).count());
                     }
                 }
-                for (NodeConfig config : new NodeConfig[]{NodeConfig.DEFAULT, NodeConfig.EXACT_NUMBERS}) {
-                    Object binder = CompiledTestBinders.create(type, backend, config);
-                    checkModel(type.getMethod("read", String.class).invoke(binder, MODEL), true);
-                    Object ordinary = CompiledTestBinders.create(defaultType, backend, config);
-                    checkModel(type.getMethod("read", String.class).invoke(ordinary, MODEL), false);
-                    byte[] bytes = MODEL.getBytes(StandardCharsets.UTF_8);
-                    checkModel(type.getMethod("bytes", byte[].class).invoke(binder, bytes), true);
-                    checkModel(type.getMethod("stream", InputStream.class)
-                            .invoke(binder, new ByteArrayInputStream(bytes)), true);
-                    checkModel(type.getMethod("reader", Reader.class)
-                            .invoke(binder, new StringReader(MODEL)), true);
-                    checkNumber(type.getMethod("inherited", String.class).invoke(binder, DECIMAL), true);
-                    checkNumber(type.getMethod("inherited", String.class).invoke(ordinary, DECIMAL), false);
-                    checkNumber(type.getMethod("any", String.class).invoke(binder, DECIMAL), true);
-                    checkNumber(type.getMethod("any", String.class).invoke(ordinary, DECIMAL), false);
-                    Map<?, ?> map = (Map<?, ?>) type.getMethod("map", String.class)
-                            .invoke(binder, "{\"n\":" + DECIMAL + "}");
-                    checkNumber(map.get("n"), true);
-                    List<?> list = (List<?>) type.getMethod("list", String.class)
-                            .invoke(binder, "[" + DECIMAL + ",1,9223372036854775808,1.25e-400]");
-                    checkNumber(list.get(0), true);
-                    assertEquals(1, list.get(1));
-                    assertEquals(new BigInteger("9223372036854775808"), list.get(2));
-                    assertEquals(0, new BigDecimal("1.25e-400").compareTo((BigDecimal) list.get(3)));
-
-                }
+                Object binder = CompiledTestBinders.create(type, backend, NodeConfig.EXACT_NUMBERS);
+                Object ordinary = CompiledTestBinders.create(defaultType, backend, NodeConfig.DEFAULT);
+                checkModel(type.getMethod("read", String.class).invoke(binder, MODEL), true);
+                checkModel(type.getMethod("read", String.class).invoke(ordinary, MODEL), false);
+                byte[] bytes = MODEL.getBytes(StandardCharsets.UTF_8);
+                checkModel(type.getMethod("bytes", byte[].class).invoke(binder, bytes), true);
+                checkModel(type.getMethod("stream", InputStream.class)
+                        .invoke(binder, new ByteArrayInputStream(bytes)), true);
+                checkModel(type.getMethod("reader", Reader.class)
+                        .invoke(binder, new StringReader(MODEL)), true);
+                checkNumber(type.getMethod("inherited", String.class).invoke(binder, DECIMAL), true);
+                checkNumber(type.getMethod("inherited", String.class).invoke(ordinary, DECIMAL), false);
+                checkNumber(type.getMethod("any", String.class).invoke(binder, DECIMAL), true);
+                checkNumber(type.getMethod("any", String.class).invoke(ordinary, DECIMAL), false);
+                Map<?, ?> map = (Map<?, ?>) type.getMethod("map", String.class)
+                        .invoke(binder, "{\"n\":" + DECIMAL + "}");
+                checkNumber(map.get("n"), true);
+                List<?> list = (List<?>) type.getMethod("list", String.class)
+                        .invoke(binder, "[" + DECIMAL + ",1,9223372036854775808,1.25e-400]");
+                checkNumber(list.get(0), true);
+                assertEquals(1, list.get(1));
+                assertEquals(new BigInteger("9223372036854775808"), list.get(2));
+                assertEquals(0, new BigDecimal("1.25e-400").compareTo((BigDecimal) list.get(3)));
                 checkNumber(type.getMethod("inherited", String.class)
                         .invoke(CompiledInstances.create(type), DECIMAL), true);
                 checkNumber(type.getMethod("inherited", String.class)
@@ -170,9 +167,9 @@ class CompiledExactNumbersAnnotationTest {
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
 
                 Class type = loader.loadClass("fixture.Binder");
-                Object binder = CompiledTestBinders.create(type, backend, NodeConfig.DEFAULT);
+                Object binder = CompiledTestBinders.create(type, backend, NodeConfig.EXACT_NUMBERS);
                 Object ordinaryBinder = CompiledTestBinders.create(loader.loadClass("fixture.DefaultBinder"),
-                        backend, NodeConfig.EXACT_NUMBERS);
+                        backend, NodeConfig.DEFAULT);
                 Object wrapped = type.getMethod("codec", String.class).invoke(binder, DECIMAL);
                 checkNumber(wrapped.getClass().getField("n").get(wrapped), true);
                 Object ordinary = type.getMethod("codec", String.class).invoke(ordinaryBinder, DECIMAL);

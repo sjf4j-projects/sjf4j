@@ -158,7 +158,7 @@ public class OneOfReadBenchmark {
     private Pet rawBaseline(Jackson2Parser parser) throws IOException {
         try {
             parser.beginDocument();
-            Object raw = parser.readRaw(NodeConfig.DEFAULT);
+            Object raw = parser.readRaw();
             parser.endDocument();
             Object kind = ((Map<?, ?>) raw).get("kind");
             Class<?> subtype = "dog".equals(kind) ? Dog.class : Cat.class;

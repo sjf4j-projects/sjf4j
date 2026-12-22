@@ -82,7 +82,7 @@ public final class OneOfIO {
 
     private static Object _readByDtorPath(StreamingParser parser, OneOfInfo oneOfInfo,
                                           NodeConfig config) throws IOException {
-        return convertRawOneOf(parser.readRaw(config), oneOfInfo, config);
+        return convertRawOneOf(parser.readRaw(), oneOfInfo, config);
     }
 
 
@@ -99,7 +99,7 @@ public final class OneOfIO {
         int index;
         while ((index = parser.nextNameMatch(matcher, 0)) != NameMatcher.OBJECT_END) {
             if (index == 0) {
-                Object discriminatorValue = parser.readRaw(config);
+                Object discriminatorValue = parser.readRaw();
                 if (discriminatorValue == null) {
                     if (fallbackNull) {
                         _skipRemainingObject(parser);
@@ -122,7 +122,7 @@ public final class OneOfIO {
             }
 
             String name = parser.currentName();
-            Object value = parser.readRaw(config);
+            Object value = parser.readRaw();
             if (pendingNames == null) {
                 pendingNames = new String[INITIAL_PENDING_CAPACITY];
                 pendingValues = new Object[INITIAL_PENDING_CAPACITY];
@@ -231,7 +231,7 @@ public final class OneOfIO {
                 if (index >= 0 && !config.allowUnknownProperties) {
                     parser.skip();
                 } else if (pi.isJojo && pi.readDynamic) {
-                    state.acceptDynamic(parser.currentName(), parser.readRaw(config));
+                    state.acceptDynamic(parser.currentName(), parser.readRaw());
                 } else {
                     if (!config.allowUnknownProperties) throw new BindingException("unknown property '" + parser.currentName() + "'");
                     parser.skip();
@@ -263,7 +263,7 @@ public final class OneOfIO {
                 if (pi.propertyLookup.containsKey(key)) {
                     parser.skip();
                 } else {
-                    state.acceptDynamic(key, parser.readRaw(config));
+                    state.acceptDynamic(key, parser.readRaw());
                 }
             } else {
                 if (!config.allowUnknownProperties && !pi.propertyLookup.containsKey(parser.currentName()))

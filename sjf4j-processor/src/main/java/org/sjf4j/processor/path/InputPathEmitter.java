@@ -51,7 +51,7 @@ final class InputPathEmitter {
             out.beginBlock("private void " + helper
                     + "(org.sjf4j.binding.StreamingParser parser, java.util.List<" + plan.value.type()
                     + "> result) throws java.io.IOException");
-            String raw = "parser.readRaw(" + reads.readConfigExpression() + ")";
+            String raw = "parser.readRaw()";
             if ("java.lang.Object".equals(plan.value.type().toString())) {
                 out.line(node + "(" + raw + ", result);");
             } else {
@@ -233,7 +233,7 @@ final class InputPathEmitter {
         String raw = names.newName("raw");
         String access = names.newName("access");
         String label = names.newName("rawGet");
-        out.line("Object " + raw + " = " + parser + ".readRaw(" + reads.readConfigExpression() + ");");
+        out.line("Object " + raw + " = " + parser + ".readRaw();");
         out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
         out.beginBlock(label + ":");
         for (int i = depth; i < plan.segments.length; i++) {

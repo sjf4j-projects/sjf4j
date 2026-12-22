@@ -1,7 +1,6 @@
 package org.sjf4j.backend.fastjson2.binding;
 
 import com.alibaba.fastjson2.JSONReader;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
@@ -33,7 +32,11 @@ public final class Fastjson2Parser extends StreamingParser {
      * @param reader the Fastjson2 reader
      */
     public Fastjson2Parser(JSONReader reader) {
-        super(Backend.FASTJSON2);
+        this(reader, false);
+    }
+
+    public Fastjson2Parser(JSONReader reader, boolean exactNumbers) {
+        super(Backend.FASTJSON2, exactNumbers);
         this.reader = Asserts.notNull(reader, "reader");
     }
 
@@ -61,7 +64,7 @@ public final class Fastjson2Parser extends StreamingParser {
      * and arrays by ArrayList values. Nested containers are parsed by SJF4J.</p>
      */
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
+    public Object readRaw() throws IOException {
         try {
             return Fastjson2NativeReadSupport.readRaw(reader);
         } finally {
@@ -70,7 +73,7 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
+    public Map<String, Object> readRawObject() throws IOException {
         try {
             return Fastjson2NativeReadSupport.readRawObject(reader);
         } finally {
@@ -79,7 +82,7 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
+    public List<Object> readRawArray() throws IOException {
         try {
             return Fastjson2NativeReadSupport.readRawArray(reader);
         } finally {

@@ -177,7 +177,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("text: Ada\nnumber: 7\nenabled: true\nempty: null\nnested: {first: one}\nitems: [false, {second: 2}]\n");
             try {
-                Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
+                Map<?, ?> value = (Map<?, ?>) parser.readRaw();
                 assertEquals(LinkedHashMap.class, value.getClass());
                 assertEquals(Arrays.asList("text", "number", "enabled", "empty", "nested", "items"),
                         new ArrayList<>(value.keySet()));
@@ -217,7 +217,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser(nested);
             try {
-                Object value = parser.readRaw(NodeConfig.DEFAULT);
+                Object value = parser.readRaw();
                 for (int i = 0; i < 2_000; i++) {
                     if ((i & 1) == 0) {
                         assertEquals(ArrayList.class, value.getClass());

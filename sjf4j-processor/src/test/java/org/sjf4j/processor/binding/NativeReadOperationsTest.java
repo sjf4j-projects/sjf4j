@@ -23,9 +23,9 @@ class NativeReadOperationsTest {
         assertEquals("p.readIfNull()", reads.readIfNull("p"));
         assertEquals("p.nextName()", reads.nextName("p"));
         assertEquals("p.currentName()", reads.currentName("p"));
-        assertEquals("p.readRaw(config)", reads.readRaw("p", "config"));
-        assertEquals("p.readRawObject(config)", reads.readRawObject("p", "config"));
-        assertEquals("p.readRawArray(config)", reads.readRawArray("p", "config"));
+        assertEquals("p.readRaw()", reads.readRaw("p"));
+        assertEquals("p.readRawObject()", reads.readRawObject("p"));
+        assertEquals("p.readRawArray()", reads.readRawArray("p"));
         assertEquals("parser.nextNameMatch(matcher, 0)", reads.logicalNameMatch("matcher", "0"));
         assertEquals("parser.nextNameMatch(matcher)", reads.logicalNameMatch("matcher", null));
         assertFalse(reads.packedNames());

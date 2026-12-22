@@ -1,6 +1,5 @@
 package org.sjf4j.binding.simple;
 
-import org.sjf4j.NodeConfig;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.FastStringReader;
@@ -43,7 +42,11 @@ public final class SimpleJsonParser extends StreamingParser {
      * Creates reader over input characters.
      */
     public SimpleJsonParser(Reader input) {
-        super(Backend.SIMPLE);
+        this(input, false);
+    }
+
+    public SimpleJsonParser(Reader input, boolean exactNumbers) {
+        super(Backend.SIMPLE, exactNumbers);
         this.reader = input;
         this.inputBuffer = new char[BUFFER_SIZE];
     }
@@ -52,7 +55,11 @@ public final class SimpleJsonParser extends StreamingParser {
      * Creates reader over input string.
      */
     public SimpleJsonParser(String input) {
-        super(Backend.SIMPLE);
+        this(input, false);
+    }
+
+    public SimpleJsonParser(String input, boolean exactNumbers) {
+        super(Backend.SIMPLE, exactNumbers);
         if (input.length() <= BUFFER_SIZE) {
             this.reader = null;
             this.inputBuffer = input.toCharArray();
@@ -532,17 +539,17 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public Object readRaw(NodeConfig config) throws IOException {
+    public Object readRaw() throws IOException {
         if (readIfNull()) return null;
         switch (peek()) {
             case OBJECT:
-                return _readRawObject(config);
+                return _readRawObject();
             case ARRAY:
-                return _readRawArray(config);
+                return _readRawArray();
             case STRING:
                 return _readStringValue();
             case NUMBER:
-                return _readNumberValue(config.exactNumbers);
+                return _readNumberValue(exactNumbers);
             case BOOLEAN:
                 return readBooleanValue();
             default:
@@ -551,32 +558,32 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
+    public Map<String, Object> readRawObject() throws IOException {
         if (readIfNull()) return null;
-        return _readRawObject(config);
+        return _readRawObject();
     }
 
     @Override
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
+    public List<Object> readRawArray() throws IOException {
         if (readIfNull()) return null;
-        return _readRawArray(config);
+        return _readRawArray();
     }
 
-    private Map<String, Object> _readRawObject(NodeConfig config) throws IOException {
+    private Map<String, Object> _readRawObject() throws IOException {
         Map<String, Object> value = new LinkedHashMap<>();
         beginObject();
         String name;
         while ((name = nextName()) != null) {
-            value.put(name, readRaw(config));
+            value.put(name, readRaw());
         }
         return value;
     }
 
-    private List<Object> _readRawArray(NodeConfig config) throws IOException {
+    private List<Object> _readRawArray() throws IOException {
         List<Object> value = new ArrayList<>();
         beginArray();
         while (nextElement()) {
-            value.add(readRaw(config));
+            value.add(readRaw());
         }
         return value;
     }

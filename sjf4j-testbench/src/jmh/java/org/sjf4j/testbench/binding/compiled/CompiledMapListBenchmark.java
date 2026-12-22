@@ -266,7 +266,7 @@ public class CompiledMapListBenchmark {
     public Object jackson2_map_string_raw() throws IOException {
         try (StreamingParser parser = JACKSON2_RUNTIME.createParser(JSON_DATA)) {
             parser.beginDocument();
-            Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> value = parser.readRawObject();
             parser.endDocument();
             return value;
         }
@@ -276,7 +276,7 @@ public class CompiledMapListBenchmark {
     public Object jackson2_map_utf8_raw() throws IOException {
         try (StreamingParser parser = JACKSON2_RUNTIME.createParser(JSON_UTF8)) {
             parser.beginDocument();
-            Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> value = parser.readRawObject();
             parser.endDocument();
             return value;
         }
@@ -296,7 +296,7 @@ public class CompiledMapListBenchmark {
     public Object jackson2_list_string_raw() throws IOException {
         try (StreamingParser parser = JACKSON2_RUNTIME.createParser(JSON_LIST_DATA)) {
             parser.beginDocument();
-            java.util.List<Object> value = parser.readRawArray(NodeConfig.DEFAULT);
+            java.util.List<Object> value = parser.readRawArray();
             parser.endDocument();
             return value;
         }
@@ -316,7 +316,7 @@ public class CompiledMapListBenchmark {
     public Object jackson2_list_utf8_raw() throws IOException {
         try (StreamingParser parser = JACKSON2_RUNTIME.createParser(JSON_LIST_UTF8)) {
             parser.beginDocument();
-            java.util.List<Object> value = parser.readRawArray(NodeConfig.DEFAULT);
+            java.util.List<Object> value = parser.readRawArray();
             parser.endDocument();
             return value;
         }
@@ -366,7 +366,7 @@ public class CompiledMapListBenchmark {
     public Object jackson3_map_string_raw() throws IOException {
         try (StreamingParser parser = JACKSON3_RUNTIME.createParser(JSON_DATA)) {
             parser.beginDocument();
-            Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> value = parser.readRawObject();
             parser.endDocument();
             return value;
         }
@@ -376,7 +376,7 @@ public class CompiledMapListBenchmark {
     public Object jackson3_map_utf8_raw() throws IOException {
         try (StreamingParser parser = JACKSON3_RUNTIME.createParser(JSON_UTF8)) {
             parser.beginDocument();
-            Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
+            Map<String, Object> value = parser.readRawObject();
             parser.endDocument();
             return value;
         }

@@ -1,7 +1,6 @@
 package org.sjf4j.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.value.FastUuid;
@@ -67,12 +66,18 @@ import java.time.ZonedDateTime;
  */
 public abstract class StreamingParser implements Closeable {
 
-    final Backend backend;
+    protected final Backend backend;
+    protected final boolean exactNumbers;
 
     private String currentName;
 
     public StreamingParser(Backend backend) {
+        this(backend, false);
+    }
+
+    protected StreamingParser(Backend backend, boolean exactNumbers) {
         this.backend = backend;
+        this.exactNumbers = exactNumbers;
     }
 
     /**
@@ -481,10 +486,11 @@ public abstract class StreamingParser implements Closeable {
      * mutable containers for raw object and array values; the binding layer
      * may adopt those containers without copying.</p>
      *
-     * <p>For a backend with a native reader-wide numeric policy, the config
-     * must agree with the reader's configured policy.</p>
+     * <p>Numeric representation is fixed when the parser is created. Backends
+     * with a native reader-wide numeric policy require that reader to be created
+     * with the same policy.</p>
      */
-    public abstract Object readRaw(NodeConfig config) throws IOException;
+    public abstract Object readRaw() throws IOException;
 
     /**
      * Reads one complete raw JSON object, returning an owned mutable
@@ -493,8 +499,8 @@ public abstract class StreamingParser implements Closeable {
      * Backends may override this to avoid generic raw-value dispatch.
      */
     @SuppressWarnings("unchecked")
-    public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
-        Object value = readRaw(config);
+    public Map<String, Object> readRawObject() throws IOException {
+        Object value = readRaw();
         if (value == null || value instanceof Map) {
             return (Map<String, Object>) value;
         }
@@ -507,8 +513,8 @@ public abstract class StreamingParser implements Closeable {
      * Implementations must preserve this backing type for zero-copy JsonArray adoption.
      */
     @SuppressWarnings("unchecked")
-    public List<Object> readRawArray(NodeConfig config) throws IOException {
-        Object value = readRaw(config);
+    public List<Object> readRawArray() throws IOException {
+        Object value = readRaw();
         if (value == null || value instanceof List) {
             return (List<Object>) value;
         }

@@ -78,10 +78,14 @@ final class BindingBackendPlan {
     void configureBinder(GeneratedClass generated, boolean exactNumbers) {
         boolean fastjson2 = backend() == Backend.FASTJSON2;
         generated.enableBackendBinder(binderType(),
-                fastjson2 && exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "");
+                exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "");
         generated.addField(out -> out.line("private final " + binderType() + " binder;"));
         String policy = fastjson2 ? ".forCompiledRead(" + exactNumbers + ")" : "";
-        generated.addConstructorInitializer(out -> out.line("this.binder = "
-                + "org.sjf4j.util.Asserts.notNull(backendBinder, \"backendBinder\")" + policy + ";"));
+        generated.addConstructorInitializer(out -> {
+            out.line("this.binder = "
+                    + "org.sjf4j.util.Asserts.notNull(backendBinder, \"backendBinder\")" + policy + ";");
+            out.line("if (this.binder.config().exactNumbers != " + exactNumbers
+                    + ") throw new IllegalArgumentException(\"CompiledBinder exactNumbers must match Binder config\");");
+        });
     }
 }
