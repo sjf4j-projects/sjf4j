@@ -61,7 +61,6 @@ final class PathEmitter {
         out.beginBlock(MethodSignature.override(method, false));
 
         String root = resolved.plan.root.getSimpleName().toString();
-        out.line("org.sjf4j.NodeKind.requireObnt(" + root + ");");
         String missing = getMissing(method, resolved.plan);
 
         if (!resolved.plan.root
@@ -82,7 +81,6 @@ final class PathEmitter {
             current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, missing);
-            out.line("org.sjf4j.NodeKind.requireObnt(" + next + ");");
             current = next;
         }
 
@@ -142,8 +140,6 @@ final class PathEmitter {
 
         String root = plan.root.getSimpleName().toString();
         String value = plan.value.getSimpleName().toString();
-        out.line("org.sjf4j.NodeKind.requireObnt(" + root + ");");
-        out.line("org.sjf4j.NodeKind.requireObnt(" + value + ");");
 
         String missing =
                 plan.ifParentPresent
@@ -213,8 +209,6 @@ final class PathEmitter {
 
         out.line("@Override");
         out.beginBlock(MethodSignature.override(method, false));
-        out.line("org.sjf4j.NodeKind.requireObnt(" + plan.root.getSimpleName() + ");");
-        out.line("org.sjf4j.NodeKind.requireObnt(" + plan.value.getSimpleName() + ");");
 
         String root = plan.root.getSimpleName().toString();
         String value = plan.value.getSimpleName().toString();
