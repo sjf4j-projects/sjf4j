@@ -1,7 +1,6 @@
 package org.sjf4j.patch;
 
 import org.sjf4j.JsonArray;
-import org.sjf4j.NodeKind;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.PatchException;
 import org.sjf4j.util.Types;
@@ -88,7 +87,6 @@ public class JsonPatch extends JsonArray {
      */
     public void add(PatchOperation operation) {
         Asserts.notNull(operation, "operation");
-        NodeKind.requireObnt(operation.getValue());
         super.add(operation);
     }
 
@@ -110,7 +108,6 @@ public class JsonPatch extends JsonArray {
      * @return the resulting root, which may differ from {@code target} or be null
      */
     public Object apply(Object target) {
-        NodeKind.requireObnt(target);
         Object current = target;
         int size = size();
         for (int i = 0; i < size; i++) {
@@ -134,7 +131,6 @@ public class JsonPatch extends JsonArray {
      * @return the resulting copied root, possibly null
      */
     public Object copyApply(Object target) {
-        NodeKind.requireObnt(target);
         Sjf4j sjf4j = Sjf4j.global();
         try {
             Object current = sjf4j.deepCopy(target);
