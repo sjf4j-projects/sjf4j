@@ -37,9 +37,9 @@ final class FormatUtil {
             // Internationalize only the host; the Java URI parser accepts
             // Unicode in path/query/fragment. Authority grammar is common to
             // RFC 3986 and RFC 3987, so reuse the same validation.
-            String normalized = convertIriToAscii(value);
+            String normalized = _encodeIriUnicode(convertIriToAscii(value));
             if (_isEmptyAuthorityAndPath(normalized, requireAbsolute)) return true;
-            return _validateParsedUri(new URI(normalized), requireAbsolute, false);
+            return _validateParsedUri(new URI(normalized), requireAbsolute, true);
         } catch (Exception e) {
             return false;
         }
@@ -81,6 +81,56 @@ final class FormatUtil {
             i += Character.charCount(cp);
         }
         return true;
+    }
+
+    /**
+     * Converts remaining non-ASCII IRI characters to their UTF-8 percent-encoded
+     * form after IDNA has converted the internationalized host. This gives
+     * {@link java.net.URI} an ASCII URI while preserving RFC 3987 validation.
+     */
+    private static String _encodeIriUnicode(String value) {
+        StringBuilder result = null;
+        for (int i = 0; i < value.length();) {
+            int cp = value.codePointAt(i);
+            int count = Character.charCount(cp);
+            if (cp <= 0x7f) {
+                if (result != null) result.append(value, i, i + count);
+            } else {
+                if (result == null) {
+                    result = new StringBuilder(value.length() + 16);
+                    result.append(value, 0, i);
+                }
+                if (cp <= 0x7ff) {
+                    result.append('%');
+                    _appendHexByte(result, 0xC0 | (cp >> 6));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | (cp & 0x3F));
+                } else if (cp <= 0xffff) {
+                    result.append('%');
+                    _appendHexByte(result, 0xE0 | (cp >> 12));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | ((cp >> 6) & 0x3F));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | (cp & 0x3F));
+                } else {
+                    result.append('%');
+                    _appendHexByte(result, 0xF0 | (cp >> 18));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | ((cp >> 12) & 0x3F));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | ((cp >> 6) & 0x3F));
+                    result.append('%');
+                    _appendHexByte(result, 0x80 | (cp & 0x3F));
+                }
+            }
+            i += count;
+        }
+        return result == null ? value : result.toString();
+    }
+
+    private static void _appendHexByte(StringBuilder result, int value) {
+        final char[] hex = "0123456789ABCDEF".toCharArray();
+        result.append(hex[(value >> 4) & 0x0F]).append(hex[value & 0x0F]);
     }
 
     /** RFC 3987 UCSCHAR ranges (Appendix A), excluding private-use code points. */
