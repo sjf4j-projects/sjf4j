@@ -1,6 +1,7 @@
 package org.sjf4j.meta;
 
 import org.sjf4j.JsonObject;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
@@ -49,6 +50,7 @@ public final class TypeRegistry {
     private static final Map<Class<?>, TypeInfo> TYPE_INFO_CACHE = new ConcurrentHashMap<>();
 
     static {
+        TYPE_INFO_CACHE.put(WireValue.class, TypeInfo.NONE);
         TYPE_INFO_CACHE.put(Optional.class, new TypeInfo(Optional.class, NodeKind.OPTIONAL));
         TYPE_INFO_CACHE.put(OptionalInt.class, new TypeInfo(OptionalInt.class, NodeKind.OPTIONAL_INT));
         TYPE_INFO_CACHE.put(OptionalLong.class, new TypeInfo(OptionalLong.class, NodeKind.OPTIONAL_LONG));

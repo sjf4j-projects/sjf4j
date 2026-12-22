@@ -26,6 +26,7 @@ class CompiledOptionalTypesTest {
                 "fixture/Types.java", """
                 package fixture;
                 import java.util.*;
+                import org.sjf4j.binding.WireValue;
                 public interface Types<T extends Number> {
                     class Values<T extends Number> {
                         public Optional<String> text;
@@ -40,6 +41,7 @@ class CompiledOptionalTypesTest {
                         public Optional<T> variable;
                         @SuppressWarnings("rawtypes") public Optional raw;
                         public List<String> list;
+                        public WireValue wireValue;
                     }
                 }
                 """), Probe.class);
@@ -81,6 +83,14 @@ class CompiledOptionalTypesTest {
                     "java.lang.Number", null, "java.lang.Number");
             check(types, field(values, "raw"), CompiledNodeKind.OPTIONAL,
                     "java.lang.Object", "java.lang.Object", "java.lang.Object");
+
+            TypeMirror wireValue = field(values, "wireValue");
+            assertEquals(CompiledNodeKind.WIRE_VALUE, types.nodeKind(wireValue));
+            assertEquals(JsonType.UNKNOWN, types.jsonType(wireValue));
+            assertFalse(types.canUseExternalNode(wireValue));
+            assertFalse(types.isExternalNode(wireValue));
+            assertThrows(IllegalArgumentException.class,
+                    () -> types.validateCodecDeclaration(wireValue, types.objectType()));
 
             TypeMirror list = field(values, "list");
             assertNull(types.optionalReadType(list));

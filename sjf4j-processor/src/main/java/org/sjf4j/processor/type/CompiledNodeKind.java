@@ -44,7 +44,10 @@ public enum CompiledNodeKind {
     UNKNOWN(JsonType.UNKNOWN),
 
     /** The concrete representation must be resolved at execution time. */
-    COMPILE_TIME_UNKNOWN(JsonType.UNKNOWN);
+    COMPILE_TIME_UNKNOWN(JsonType.UNKNOWN),
+
+    /** Encoded JSON value; deliberately outside the OBNT node model. */
+    WIRE_VALUE(JsonType.UNKNOWN);
 
     private final JsonType jsonType;
 

@@ -1,6 +1,7 @@
 package org.sjf4j.processor.type;
 
 import org.sjf4j.JsonArray;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.node.NodeValue;
@@ -66,11 +67,14 @@ public final class TypeSystem {
 
     private final TypeMirror jsonObjectType;
     private final TypeMirror jsonArrayType;
+    
+    private final TypeMirror wireValueType;
 
     private final TypeMirror jackson2NodeType;
     private final TypeMirror jackson3NodeType;
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
+    
     private final CompiledMetadata metadata;
 
     public TypeSystem(Types typeUtils, Elements elements, CompiledMetadata metadata) {
@@ -94,6 +98,8 @@ public final class TypeSystem {
         this.setType = requiredType(Set.class.getName());
         this.jsonObjectType = requiredType(JsonObject.class.getName());
         this.jsonArrayType = requiredType(JsonArray.class.getName());
+        
+        this.wireValueType = requiredType(WireValue.class.getName());
 
         this.jackson3NodeType = optionalType(JACKSON3_NODE);
         this.jackson2NodeType = optionalType(JACKSON2_NODE);
@@ -180,6 +186,9 @@ public final class TypeSystem {
         if (isAssignableErasure(type, jsonArrayType)) return CompiledNodeKind.ARRAY_JAJO;
 
         if (isAssignableErasure(type, setType)) return CompiledNodeKind.ARRAY_SET;
+
+        // Encoded JSON values are not OBNT nodes or POJOs.
+        if (isSameErasure(type, wireValueType)) return CompiledNodeKind.WIRE_VALUE;
 
         return CompiledNodeKind.UNKNOWN;
     }

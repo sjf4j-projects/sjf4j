@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.math.BigDecimal;
 import org.sjf4j.meta.ContainerInfo;
 import org.sjf4j.InternalAccess;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
@@ -177,6 +178,7 @@ public final class NodeMapper {
             return copied == content ? node : (T) Optional.ofNullable(copied);
         }
 
+        if (node instanceof WireValue) return node;
         return node;
     }
 
