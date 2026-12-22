@@ -37,6 +37,15 @@ class StreamingIOReadTest {
     }
 
     @Test
+    void rejectsWireValueReadingWithoutConsumingThePendingValue() throws Exception {
+        try (SimpleJsonParser parser = new SimpleJsonParser("{\\"value\\":[1,2]}")) {
+            BindingException error = assertThrows(BindingException.class, parser::readWireValue);
+            assertTrue(error.getMessage().contains("WireValue reading is not supported"));
+            assertEquals(org.sjf4j.JsonType.OBJECT, parser.peek());
+        }
+    }
+
+    @Test
     void adoptsRawStorageForPlainJsonNodesAndPreservesNestedRawNodes() throws Exception {
         try (SimpleJsonParser parser = new SimpleJsonParser("{\"items\":[1,{\"ok\":true}]}")) {
             JsonObject object = (JsonObject) StreamingIO.readNode(parser, JsonObject.class, NodeConfig.DEFAULT);
