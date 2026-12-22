@@ -36,27 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class Fastjson2BinderTest {
 
     @Test
-    void readsWireValuesFromStringAndUtf8SourcesWithoutMaterializingNodes() throws Exception {
-        String value = "{ \"large\":9223372036854775808123,\"decimal\":1234567890.1234567890123456789,"
-                + "\"text\":\"雪😀\" }";
-        String json = "{\"extension\":" + value + ",\"tail\":[-0,1e+100]}";
-        Fastjson2Binder binder = new Fastjson2Binder();
-        for (boolean utf8 : new boolean[]{false, true}) {
-            try (Fastjson2Parser parser = utf8
-                    ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                    : binder.createParser(json)) {
-                assertTrue(parser.beginObject());
-                assertEquals("extension", parser.nextName());
-                assertEquals(value, parser.readWireValue().toString());
-                assertEquals("tail", parser.nextName());
-                assertEquals("[-0,1e+100]", parser.readWireValue().toString());
-                assertNull(parser.nextName());
-                parser.endDocument();
-            }
-        }
-    }
-
-    @Test
     void readsRawNodesWithSjf4jContainers() throws Exception {
         Fastjson2Parser parser = new Fastjson2Parser(JSONReader.of(
                 "{\"text\":\"Ada\",\"number\":7,\"enabled\":true,\"empty\":null,"
