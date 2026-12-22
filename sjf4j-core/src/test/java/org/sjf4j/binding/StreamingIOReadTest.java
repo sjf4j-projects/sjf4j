@@ -267,6 +267,11 @@ class StreamingIOReadTest {
                 "{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}", WireHolder.class);
         assertEquals("{ \"x\":[1,2] }", holder.extension.toString());
 
+        for (String json : new String[]{"42", "\\"text\\"", "[1,true,null]"}) {
+            WireValue value = (WireValue) binder.readNode(json, WireValue.class);
+            assertEquals(json, value.toString());
+        }
+
         WireValue jsonNull = (WireValue) binder.readNode("null", WireValue.class);
         assertEquals("null", jsonNull.toString());
 
