@@ -545,6 +545,25 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
+    public WireValue readWireValue() throws IOException {
+        if (reader != null || !inputEof) {
+            throw new BindingException("WireValue reading requires a contiguous in-memory Simple parser source");
+        }
+
+        peek();
+        int start = inputPos;
+        bufferedType = null;
+        _prepareValuePathUnchecked();
+        try {
+            _skipValue();
+            return new WireValue(new String(inputBuffer, start, inputPos - start));
+        } finally {
+            _clearActivePath();
+            _valueDone();
+        }
+    }
+
+    @Override
     public Object readRaw() throws IOException {
         if (readIfNull()) return null;
         switch (peek()) {
