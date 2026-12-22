@@ -281,6 +281,20 @@ class StreamingIOReadTest {
         assertEquals("null", nullProperty.extension.toString());
     }
 
+    @Test
+    void roundTripsPojoWithWireValueProperty() {
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+        String input = "{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}";
+
+        WireHolder first = (WireHolder) binder.readNode(input, WireHolder.class);
+        String output = binder.writeNodeAsString(first);
+        assertEquals("{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}", output);
+
+        WireHolder second = (WireHolder) binder.readNode(output, WireHolder.class);
+        assertEquals(first.name, second.name);
+        assertEquals(first.extension.toString(), second.extension.toString());
+    }
+
     static class WireHolder {
         public String name;
         public WireValue extension;
