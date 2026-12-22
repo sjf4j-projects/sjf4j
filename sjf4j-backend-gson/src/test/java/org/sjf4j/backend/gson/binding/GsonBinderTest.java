@@ -12,7 +12,6 @@ import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.WireValue;
 
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
 import java.io.Reader;
 import java.io.StringReader;
@@ -25,8 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GsonBinderTest {
 
@@ -312,7 +311,7 @@ class GsonBinderTest {
     }
 
     @Test
-    void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         GsonGenerator rootGenerator = new GsonBinder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));

@@ -1,13 +1,13 @@
 package org.sjf4j.backend.jackson3.binding;
 
-import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
+import org.sjf4j.binding.WireValue;
 import tools.jackson.core.json.JsonFactory;
 
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,7 +69,7 @@ class Jackson3GeneratorTest {
     }
 
     @Test
-    void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Jackson3Generator rootGenerator = new Jackson3Binder(new JsonFactory()).createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));

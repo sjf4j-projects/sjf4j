@@ -1,7 +1,5 @@
 package org.sjf4j.backend.fastjson2.binding;
 
-import org.sjf4j.JsonType;
-
 import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter;
@@ -9,18 +7,19 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.binding.StreamingParser;
-import org.sjf4j.exception.BindingException;
 import org.sjf4j.binding.WireValue;
+import org.sjf4j.exception.BindingException;
 
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -586,7 +585,7 @@ class Fastjson2BinderTest {
     }
 
     @Test
-    void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Fastjson2Generator rootGenerator = new Fastjson2Binder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));

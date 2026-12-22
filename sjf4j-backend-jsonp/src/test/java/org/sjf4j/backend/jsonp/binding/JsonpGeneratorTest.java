@@ -5,9 +5,9 @@ import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.WireValue;
 
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,7 +63,7 @@ class JsonpGeneratorTest {
     }
 
     @Test
-    void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         JsonpGenerator rootGenerator = new JsonpBinder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));

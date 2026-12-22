@@ -1,17 +1,17 @@
 package org.sjf4j.binding.simple;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.binding.CompiledName;
 import org.sjf4j.NodeConfig;
-import org.sjf4j.exception.BindingException;
+import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.WireValue;
+import org.sjf4j.exception.BindingException;
 
 import java.io.BufferedWriter;
-import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -232,7 +232,7 @@ class SimpleJsonGeneratorTest {
 
 
     @Test
-    void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
+    void writesWireValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         SimpleJsonGenerator rootGenerator = new SimpleJsonGenerator(null, root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
