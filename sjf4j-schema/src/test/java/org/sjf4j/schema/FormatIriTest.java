@@ -50,7 +50,7 @@ class FormatIriTest {
                 + codePoint(0xF0000)));
 
         // An unpaired UTF-16 surrogate is not a Unicode scalar value.
-        assertFalse(FormatUtil.validateIri("https://example.com/\uD800"));
+        assertFalse(FormatUtil.validateIri("https://example.com/" + String.valueOf((char) 0xD800)));
     }
 
     @Test
