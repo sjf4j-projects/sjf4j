@@ -60,6 +60,12 @@ public final class Jackson3Parser extends StreamingParser {
         this(parser, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param parser the Jackson 3 parser
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public Jackson3Parser(JsonParser parser, boolean exactNumbers) {
         super(Backend.JACKSON3, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
