@@ -88,7 +88,10 @@ public final class NodeWalker {
             JsonType jt = ti.externalNode.jsonType(node);
             if (jt == JsonType.NULL) return;
             if (jt == JsonType.OBJECT) {
-                ti.externalNode.forEachObject(node, consumer);
+                ti.externalNode.forEachObject(node, (key, value) -> {
+                    NodeKind.requireObnt(value);
+                    consumer.accept(key, value);
+                });
                 return;
             }
         }
