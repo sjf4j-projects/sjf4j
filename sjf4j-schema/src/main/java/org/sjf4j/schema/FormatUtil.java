@@ -88,18 +88,19 @@ final class FormatUtil {
     private static String _encodeIriUnicode(String value) {
         StringBuilder result = null;
         for (int i = 0; i < value.length();) {
-            int cp = value.codePointAt(i);
-            int count = Character.charCount(cp);
-            if (cp < 0x80) {
-                if (result != null) result.append((char) cp);
+            char ch = value.charAt(i);
+            if (ch < 0x80) {
+                if (result != null) result.append(ch);
+                i++;
             } else {
+                int cp = value.codePointAt(i);
                 if (result == null) {
                     result = new StringBuilder(value.length() + 16);
                     result.append(value, 0, i);
                 }
                 _appendUtf8PercentEncoded(result, cp);
+                i += Character.charCount(cp);
             }
-            i += count;
         }
         return result == null ? value : result.toString();
     }
