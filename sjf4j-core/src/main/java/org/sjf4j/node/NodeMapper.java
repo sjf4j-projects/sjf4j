@@ -1064,6 +1064,7 @@ public final class NodeMapper {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object _adapt(Object node, Class<?> targetClazz, boolean lenient, NodeConfig config) {
         NodeKind.requireObnt(node);
+        NodeKind.requireObnt(node);
         if (targetClazz == Object.class) return node;
         if (node == null) return NodeMapper.convert(null, targetClazz, false, config);
         if (targetClazz.isInstance(node)) return node;
@@ -1267,6 +1268,7 @@ public final class NodeMapper {
     }
 
     private static Object _valueRaw(Object raw, NodeKind kind, NodeWalker.Access out) {
+        NodeKind.requireObnt(raw);
         if (out != null) {
             out.node = raw;
             out.kind = kind;
@@ -1295,6 +1297,7 @@ public final class NodeMapper {
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
         NodeKind.requireObnt(node);
+        NodeKind.requireObnt(node);
         return _convert(node, toType, toBoxed, ti, deepCopy, ps, config, null);
     }
 
@@ -1302,6 +1305,7 @@ public final class NodeMapper {
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config,
                                    String consumedDiscriminator) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         try {
             if (node == null) {
@@ -1442,6 +1446,7 @@ public final class NodeMapper {
     private static Object _convertOptional(Object node, Type type, NodeKind targetKind,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
         NodeKind.requireObnt(node);
+        NodeKind.requireObnt(node);
         NodeKind sourceKind = NodeKind.of(node);
         if (sourceKind.isNull()) {
             return Optionals.wrap(null, targetKind);
@@ -1462,6 +1467,7 @@ public final class NodeMapper {
     private static Object _convertValue(Object node, Class<?> toBoxed,
                                         ValueSet set,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         if (node == null) return null;
         String preferred = config.valueFormat(toBoxed);
@@ -1492,6 +1498,7 @@ public final class NodeMapper {
     private static Object _convertValue(Object node, Class<?> toBoxed, ValueInfo target,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
         NodeKind.requireObnt(node);
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (toBoxed.isInstance(node)) {
             return deepCopy ? target.valueCopy(node) : node;
@@ -1521,6 +1528,7 @@ public final class NodeMapper {
                                                Class<?> toBoxed, Type type, boolean deepCopy,
                                                PathSegment ps, NodeConfig config, String consumedDiscriminator) {
         NodeKind.requireObnt(node);
+        NodeKind.requireObnt(node);
         switch (external.jsonType(node)) {
             case NULL:
                 return _convert(null, type, toBoxed, null, deepCopy, ps, config);
@@ -1549,6 +1557,7 @@ public final class NodeMapper {
     private static Object _convertExternal(Object node, Class<?> toBoxed,
                                            ExternalNode<Object, Object> target,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         try {
             Object result;
@@ -1614,6 +1623,7 @@ public final class NodeMapper {
     private static Object _convertExternalContainer(Object source, Class<?> toBoxed,
                                                     ExternalNode<Object, Object> target,
                                                     boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(source);
         Class<?> childType = Types.rawBox(target.childType());
         switch (JsonType.of(source)) {
             case OBJECT: {
@@ -1636,6 +1646,7 @@ public final class NodeMapper {
     }
 
     private static Object _requireExternalTarget(Object result, Class<?> toBoxed, PathSegment ps) {
+        NodeKind.requireObnt(result);
         if (!toBoxed.isInstance(result)) {
             throw new BindingException("native node does not match target type '"
                     + toBoxed.getName() + "'", ps);
@@ -1645,6 +1656,7 @@ public final class NodeMapper {
 
     private static Object _convertOneOf(Object node, Class<?> toBoxed,
                                         OneOfInfo oneOfInfo, boolean deepCopy, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         LazyTypeInfo target;
         if (oneOfInfo.hasDiscriminator && oneOfInfo.scope != OneOf.Scope.CURRENT) {
@@ -1746,6 +1758,7 @@ public final class NodeMapper {
     @SuppressWarnings("unchecked")
     private static Object _deepCopy(Object node, Type toType, Class<?> toBoxed, PathSegment ps,
                                     NodeConfig config) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         try {
             if (node == null) return null;
@@ -1926,6 +1939,7 @@ public final class NodeMapper {
 
     private static Object _deepCopyPojo(Object source, Type type, Class<?> boxed, PojoInfo pojoInfo, PathSegment ps,
                                         NodeConfig config) {
+        NodeKind.requireObnt(source);
         CreatorInfo ci = pojoInfo.requireCreatorInfo();
         int expected = pojoInfo.gettableProperties.length;
         if (source instanceof JsonObject) {
@@ -2106,6 +2120,7 @@ public final class NodeMapper {
                                                Type targetType, Class<?> targetClass,
                                                boolean deepCopy, PathSegment ps,
                                                NodeConfig config, boolean externalSource) {
+        NodeKind.requireObnt(rawValue);
         if (!config.allowNullProperties && (rawValue == null || JsonType.of(rawValue) == JsonType.NULL))
             throw new BindingException("null property", ps);
         Type argType = Types.resolveMemberType(targetType, targetClass, creator.argTypes[argIdx]);
@@ -2129,6 +2144,8 @@ public final class NodeMapper {
                                             Object rawValue, Type targetType, Class<?> targetClass,
                                             boolean deepCopy, PathSegment ps,
                                             NodeConfig config, boolean externalSource) {
+        NodeKind.requireObnt(direct);
+        NodeKind.requireObnt(rawValue);
         if (!config.allowNullProperties && (rawValue == null || JsonType.of(rawValue) == JsonType.NULL))
             throw new BindingException("null property", ps);
         Type fieldType = property.genericDependent
@@ -2255,6 +2272,7 @@ public final class NodeMapper {
                                                     boolean deepCopy,
                                                     PathSegment ps,
                                                     NodeConfig config) {
+        NodeKind.requireObnt(source);
         // Snapshot only sequential Lists; indexed reads on them can be quadratic.
         // Keep native external, JsonArray (getNode), array and RandomAccess reads unchanged.
         if (source instanceof List && !(source instanceof RandomAccess)) {
@@ -2340,6 +2358,7 @@ public final class NodeMapper {
 
 
     private static int _indexedSize(Object source, ExternalNode<Object, Object> external) {
+        NodeKind.requireObnt(source);
         if (external != null) return external.sizeInArray(source);
         if (source instanceof List) return ((List<?>) source).size();
         if (source instanceof JsonArray) return ((JsonArray) source).size();
@@ -2347,6 +2366,7 @@ public final class NodeMapper {
     }
 
     private static Object _indexedValue(Object source, ExternalNode<Object, Object> external, int index) {
+        NodeKind.requireObnt(source);
         if (external != null) return external.getInArray(source, index);
         if (source instanceof List) return ((List<?>) source).get(index);
         if (source instanceof JsonArray) return ((JsonArray) source).getNode(index);
@@ -2370,6 +2390,7 @@ public final class NodeMapper {
                                            boolean deepCopy,
                                            PathSegment ps,
                                            NodeConfig config, String consumedDiscriminator) {
+        NodeKind.requireObnt(node);
         NodeKind.requireObnt(node);
         if (Map.class.isAssignableFrom(toBoxed)) {
             Map<String, Object> map = TypeRegistry.newMapContainer(
@@ -2415,6 +2436,7 @@ public final class NodeMapper {
                                                      boolean deepCopy,
                                                      PathSegment ps,
                                                      NodeConfig config, String consumedDiscriminator) {
+        NodeKind.requireObnt(source);
         CreatorInfo ci = targetInfo.requireCreatorInfo();
         Object direct = ci.hasNoArgsCreator() ? ci.newPojoNoArgs() : null;
         CreatorState state = direct == null ? new CreatorState(ci) : null;
@@ -2460,6 +2482,7 @@ public final class NodeMapper {
                                                TypeInfo ti, boolean deepCopy,
                                                PathSegment ps, NodeConfig config,
                                                boolean externalSource) {
+        NodeKind.requireObnt(value);
         if (externalSource && raw == Object.class) {
             return _convertToRaw(value, ps, config);
         }
