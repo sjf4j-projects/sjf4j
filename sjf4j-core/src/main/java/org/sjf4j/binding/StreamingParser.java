@@ -478,6 +478,22 @@ public abstract class StreamingParser implements Closeable {
 
 
     /**
+     * Reads the complete pending value as an opaque pre-serialized wire value.
+     *
+     * <p>This operation is supported only by backends that can obtain the
+     * serialized value natively. It never falls back to OBNT materialization
+     * or token-to-generator conversion. Unsupported backends throw without
+     * consuming the pending value.</p>
+     *
+     * @return the serialized value
+     * @throws IOException if the input is invalid
+     * @throws BindingException if this backend does not support native wire-value reading
+     */
+    public WireValue readWireValue() throws IOException {
+        throw new BindingException("WireValue reading is not supported by backend " + backend);
+    }
+
+    /**
      * Reads and consumes one complete value as its natural raw OBNT node.
      *
      * <p>This is primarily a dynamic fallback operation. Statically known
