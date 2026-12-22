@@ -84,10 +84,6 @@ public final class StreamingIO {
              * operation below.
              */
 
-            if (boxed == WireValue.class) {
-                return parser.readWireValue();
-            }
-
             if (typeInfo != null && typeInfo != TypeInfo.NONE) {
                 return _readRegistered(parser, type, boxed, typeInfo, config);
             }
@@ -194,6 +190,10 @@ public final class StreamingIO {
                 if (resolved != TypeInfo.NONE) {
                     return _readRegistered(parser, type, boxed, resolved, config);
                 }
+            }
+
+            if (boxed == WireValue.class) {
+                return parser.readWireValue();
             }
 
             /*
@@ -1086,11 +1086,6 @@ public final class StreamingIO {
         }
 
         Class<?> clazz = node.getClass();
-        if (clazz == WireValue.class) {
-            generator.writeWireValue((WireValue) node);
-            return;
-        }
-
         if (typeInfo.clazz == clazz) {
             if (typeInfo.pojoInfo != null && !typeInfo.pojoInfo.isJajo) {
                 writePojo(generator, node, typeInfo.pojoInfo, config);
@@ -1251,6 +1246,11 @@ public final class StreamingIO {
             _writeNode(generator, Optionals.unwrap(node, ti.optionalKind), TypeInfo.NONE, config);
             return;
         }
+        if (clazz == WireValue.class) {
+            generator.writeWireValue((WireValue) node);
+            return;
+        }
+
         throw new BindingException("unsupported node type '" + Types.name(node) + "'");
     }
 
