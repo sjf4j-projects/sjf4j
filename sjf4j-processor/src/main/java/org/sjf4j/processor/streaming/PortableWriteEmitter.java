@@ -140,6 +140,19 @@ public final class PortableWriteEmitter {
 
     public void writeValue(JavaWriter out, TypePlan value, String expression, String generator,
                            String item, boolean knownNonNull) {
+        if (value.kind() == TypePlan.Kind.WIRE_VALUE) {
+            if (knownNonNull) {
+                call(out, generator, "writeWireValue", expression);
+            } else {
+                out.beginBlock("if (" + expression + " == null)");
+                call(out, generator, "writeNull", "");
+                out.endBlock(" else {");
+                out.indent();
+                call(out, generator, "writeWireValue", expression);
+                out.endBlock();
+            }
+            return;
+        }
         if (value.kind() == TypePlan.Kind.OPTIONAL || value.helperRequired()) {
             if (value.kind() != TypePlan.Kind.OPTIONAL && !writeHelper.test(value)) {
                 writeRuntimeValue(out, generator, expression);
