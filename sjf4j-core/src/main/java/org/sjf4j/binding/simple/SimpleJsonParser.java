@@ -870,8 +870,7 @@ public final class SimpleJsonParser extends StreamingParser {
         if (inputPos == inputLimit && !_fillBuffer()) return -1;
         pos++;
         int c = inputBuffer[inputPos++];
-        StringBuilder capture = wireCapture;
-        if (capture != null) capture.append((char) c);
+        if (wireCapture != null) wireCapture.append((char) c);
         return c;
     }
 
