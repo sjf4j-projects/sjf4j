@@ -88,6 +88,13 @@ public interface PropertyParser {
             return null;
         }
 
+        if (fieldBoxed == WireValue.class) {
+            return (parser, owner, ownerType, ownerBoxed, config) -> {
+                WireValue value = parser.readWireValue();
+                Invokers.invokeSetter(fieldName, setterHandle, setterLambda, owner, value);
+            };
+        }
+
         if (genericDependent) {
             return (parser, owner, ownerType, ownerBoxed, config) -> {
                 Type runtimeFieldType = Types.resolveMemberType(ownerType, ownerBoxed, fieldType);
