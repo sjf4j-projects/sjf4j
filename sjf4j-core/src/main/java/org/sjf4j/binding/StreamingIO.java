@@ -183,6 +183,10 @@ public final class StreamingIO {
                 return readArray(parser, type, boxed, null, null, null, config);
             }
 
+            if (boxed == WireValue.class) {
+                return parser.readWireValue();
+            }
+
             // A null TypeInfo means metadata has not been resolved. NONE
             // means it was resolved and there is no registered binding.
             if (typeInfo == null) {
@@ -190,10 +194,6 @@ public final class StreamingIO {
                 if (resolved != TypeInfo.NONE) {
                     return _readRegistered(parser, type, boxed, resolved, config);
                 }
-            }
-
-            if (boxed == WireValue.class) {
-                return parser.readWireValue();
             }
 
             /*
