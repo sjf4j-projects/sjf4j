@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import org.sjf4j.util.Asserts;
 
 /**
- * An opaque representation of one JSON value for streaming read/write operations.
+ * An opaque representation of one JSON value for streaming write operations.
  * The contents must be one complete, valid JSON value; this class does not validate it.
  *
  * <p>The value is backed by either JSON text or UTF-8 encoded bytes. Byte arrays

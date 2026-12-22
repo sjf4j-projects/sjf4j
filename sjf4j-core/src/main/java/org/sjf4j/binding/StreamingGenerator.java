@@ -29,7 +29,7 @@ import java.time.ZonedDateTime;
 /**
  * Unified streaming generator for structured data.
  *
- * <p>The interface defines common structural semantics while allowing
+ * <p>This class defines common structural semantics while allowing
  * implementations to provide backend-specific fast paths.</p>
  *
  * <p>Generated binders should prefer prepared {@link CompiledName}s,

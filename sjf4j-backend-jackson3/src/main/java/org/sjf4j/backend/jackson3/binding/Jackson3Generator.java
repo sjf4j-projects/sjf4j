@@ -94,7 +94,7 @@ public final class Jackson3Generator extends StreamingGenerator {
 
 
     /*
-     * Null / String
+     * Wire value / Null / String
      */
 
     @Override
