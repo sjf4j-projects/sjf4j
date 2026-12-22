@@ -292,7 +292,9 @@ val officialAnnotationTest = tasks.register<Test>("officialAnnotationTest") {
     onlyIf("official annotation suite is cached") { cachedOfficialAnnotationsExist() }
     shouldRunAfter(tasks.test)
 }
-officialAnnotationTest.configure { mustRunAfter(downloadOfficialSchemaTests) }
+officialAnnotationTest.configure {
+    mustRunAfter(downloadOfficialSchemaTests, officialRuntimeTest)
+}
 
 // When a publication also schedules a download, run it before checking the suite.
 // mustRunAfter alone never invokes a network task during an ordinary build.
@@ -306,6 +308,7 @@ val generateOfficialCompiledCases = tasks.register<JavaExec>("generateOfficialCo
     description = "Generates compiled validator fixtures for the unified official Validation Suite."
     onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
     dependsOn(tasks.testClasses)
+    mustRunAfter(officialRuntimeTest)
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("org.sjf4j.testbench.schema.official.OfficialCompiledGenerator")
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
@@ -339,6 +342,7 @@ val officialCompiledTest = tasks.register<Test>("officialCompiledTest") {
     inputs.dir(officialSchemaSuiteDir)
     outputs.upToDateWhen { false }
     dependsOn(generateOfficialCompiledCases)
+    mustRunAfter(officialRuntimeTest)
     onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
     shouldRunAfter(tasks.test)
 }
@@ -361,6 +365,7 @@ val officialStreamingTest = tasks.register<Test>("officialStreamingTest") {
     inputs.dir(officialSchemaSuiteDir)
     outputs.upToDateWhen { false }
     dependsOn(generateOfficialCompiledCases)
+    mustRunAfter(officialRuntimeTest)
     onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
     shouldRunAfter(tasks.test)
 }
