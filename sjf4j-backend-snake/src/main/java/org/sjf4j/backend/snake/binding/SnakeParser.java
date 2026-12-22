@@ -67,6 +67,12 @@ public final class SnakeParser extends StreamingParser {
         this(parser, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param parser the SnakeYAML parser
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public SnakeParser(Parser parser, boolean exactNumbers) {
         super(Backend.SNAKE, exactNumbers);
         this.parser = Asserts.notNull(parser, "parser");
