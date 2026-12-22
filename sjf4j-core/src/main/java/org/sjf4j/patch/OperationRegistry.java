@@ -113,9 +113,9 @@ public class OperationRegistry {
      * target pointer; the original failure is preserved as the cause.
      */
     public static Object apply(Object target, PatchOperation operation) {
+        OperationHandler handler = validatedHandler(operation);
         NodeKind.requireObnt(target);
         NodeKind.requireObnt(operation.getValue());
-        OperationHandler handler = validatedHandler(operation);
         JsonPointer path = operation.getPath();
         try {
             if (target == null && !_isRoot(path)) {
