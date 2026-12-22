@@ -1,6 +1,5 @@
 package org.sjf4j.binding.simple;
 
-import java.nio.charset.StandardCharsets;
 import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
@@ -8,6 +7,7 @@ import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.BindingException;
 
 import java.io.BufferedWriter;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
@@ -235,7 +235,7 @@ class SimpleJsonGeneratorTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         SimpleJsonGenerator rootGenerator = new SimpleJsonGenerator(null, root);
-        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
+        rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
         assertEquals("[1,{\"ok\":true}]", root.toString());
 

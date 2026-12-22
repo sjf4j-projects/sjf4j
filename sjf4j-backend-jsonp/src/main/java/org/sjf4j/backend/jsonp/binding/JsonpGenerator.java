@@ -12,7 +12,7 @@ import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
-/** Streaming writer backed directly by a JSON-P {@link JsonGenerator}. */
+/** A streaming generator backed directly by a JSON-P {@link JsonGenerator}. */
 public final class JsonpGenerator extends StreamingGenerator {
 
     private final JsonGenerator generator;
