@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.binding.simple.SimpleJsonGenerator;
 import org.sjf4j.exception.BindingException;
 
