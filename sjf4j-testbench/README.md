@@ -30,6 +30,20 @@ The benchmark selects the backend via a pre-bound method reference, introducing
 a small, symmetric adapter overhead. Compare Runtime and Compiled **within the
 same backend and workload**, not absolute numbers across different machines.
 
+## CompiledBinder WireValue regression
+
+`CompiledWireValueTest` exercises generated binders with pre-serialized values:
+root reads, POJO properties, Record Creator parameters, and direct writes.
+Simple is the supported read backend; Simple, Gson, Jackson2/3, and Fastjson2
+are covered for writes. JSON-P and SnakeYAML retain their explicit unsupported
+write behavior. Runtime writer behavior is checked alongside Compiled.
+
+Run the integration cases:
+
+```bash
+./gradlew :sjf4j-testbench:test --tests '*CompiledWireValueTest'
+```
+
 ## JOJO read benchmarks (JVM)
 
 `JojoReadBenchmark` isolates the cost of binding a `JsonObject` subclass versus
