@@ -66,7 +66,7 @@ import java.time.ZonedDateTime;
  */
 public abstract class StreamingParser implements Closeable {
 
-    final Backend backend;
+    protected final Backend backend;
     protected final boolean exactNumbers;
 
     private String currentName;
