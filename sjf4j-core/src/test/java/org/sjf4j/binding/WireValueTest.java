@@ -1,6 +1,7 @@
 package org.sjf4j.binding;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.node.NodeMapper;
 
 import java.nio.charset.StandardCharsets;
 
@@ -40,6 +41,12 @@ class WireValueTest {
         WireValue value = new WireValue(input, StandardCharsets.ISO_8859_1);
         assertArrayEquals(input, value.bytes());
         assertEquals(StandardCharsets.ISO_8859_1, value.charset());
+    }
+
+    @Test
+    void shallowCopyReusesImmutableWireValue() {
+        WireValue value = new WireValue("{}");
+        assertSame(value, NodeMapper.copy(value));
     }
 
     @Test

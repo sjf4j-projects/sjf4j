@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.math.BigDecimal;
 import org.sjf4j.meta.ContainerInfo;
 import org.sjf4j.InternalAccess;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
@@ -78,6 +79,9 @@ public final class NodeMapper {
     @SuppressWarnings({"unchecked", "SuspiciousSystemArraycopy"})
     public static <T> T copy(T node) {
         if (node == null) return null;
+
+        // WireValue is immutable and opaque; a shallow copy is the same instance.
+        if (node instanceof WireValue) return node;
 
         if (node instanceof String || node instanceof Number || node instanceof Boolean) {
             return node;
