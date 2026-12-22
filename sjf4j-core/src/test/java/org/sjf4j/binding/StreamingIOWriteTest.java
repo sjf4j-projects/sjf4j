@@ -261,12 +261,12 @@ class StreamingIOWriteTest {
     @Test
     void writesWireValueAsRootAndPojoProperty() {
         SimpleJsonBinder binder = new SimpleJsonBinder();
-        String wire = "{ \\"number\\":12345678901234567890, \\"items\\":[true,null] }";
+        String wire = "{ \"number\":12345678901234567890, \"items\":[true,null] }";
         assertEquals(wire, binder.writeNodeAsString(new WireValue(wire)));
-        assertEquals("{\\"extension\\":" + wire + "}",
+        assertEquals("{\"extension\":" + wire + "}",
                 binder.writeNodeAsString(new WireHolder(new WireValue(wire))));
         assertEquals("null", binder.writeNodeAsString(new WireValue("null")));
-        assertEquals("{\\"extension\\":null}",
+        assertEquals("{\"extension\":null}",
                 binder.writeNodeAsString(new WireHolder(null)));
     }
 
