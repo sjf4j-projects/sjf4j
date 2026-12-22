@@ -29,7 +29,7 @@ class GsonParserTest {
     @Test
     void rejectsWireValueReadingWithoutConsumingThePendingValue() throws Exception {
         try (GsonParser parser = new GsonBinder().createParser(
-                new java.io.StringReader("{\\"value\\":[1,2]}"))) {
+                new java.io.StringReader("{\"value\":[1,2]}"))) {
             assertThrows(BindingException.class, parser::readWireValue);
             assertEquals(JsonType.OBJECT, parser.peek());
         }
