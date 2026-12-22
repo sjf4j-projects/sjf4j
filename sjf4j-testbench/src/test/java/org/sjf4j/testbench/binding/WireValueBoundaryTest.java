@@ -108,13 +108,13 @@ class WireValueBoundaryTest {
         Map<String, Object> object = new LinkedHashMap<>();
         object.put("wire", WIRE);
 
+        assertThrows(PatchException.class,
+                () -> new PatchOperation("add", JsonPointer.parse("/wire/opaque"),
+                        true, null).apply(object));
+
         Object result = new PatchOperation("replace", JsonPointer.parse("/wire"),
                 "replacement", null).apply(object);
         assertSame(object, result);
         assertEquals("replacement", object.get("wire"));
-
-        assertThrows(PatchException.class,
-                () -> new PatchOperation("add", JsonPointer.parse("/wire/opaque"),
-                        true, null).apply(object));
     }
 }
