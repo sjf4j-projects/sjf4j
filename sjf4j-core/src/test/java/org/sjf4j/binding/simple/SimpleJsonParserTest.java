@@ -4,11 +4,13 @@ import org.sjf4j.JsonType;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -24,6 +26,121 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class SimpleJsonParserTest {
+
+    @Test
+    void readsWireValuesWithoutMaterializingRawNodes() throws Exception {
+        String wire = "{ \n  \"large\":9223372036854775808123, \"decimal\":1234567890.1234567890123456789,"
+                + " \"exponent\":1.23456789e+100, \"negativeZero\":-0,"
+                + " \"text\":\"雪\\uD83D\\uDE00\" , \"nested\":[true,null] }";
+        String json = "{ \"before\":0, \"extension\":   " + wire + "  , \"after\":1 }";
+
+        for (boolean readerInput : new boolean[]{false, true}) {
+            SimpleJsonParser parser = readerInput
+                    ? new SimpleJsonParser(new StringReader(json))
+                    : new SimpleJsonParser(json);
+            try {
+                assertTrue(parser.beginObject());
+                assertEquals("before", parser.nextName());
+                assertEquals(0, parser.readIntValue());
+                assertEquals("extension", parser.nextName());
+                WireValue value = parser.readWireValue();
+                assertEquals(wire, value.toString());
+                assertEquals("after", parser.nextName());
+                assertEquals(1, parser.readIntValue());
+                assertNull(parser.nextName());
+                parser.endDocument();
+            } finally {
+                parser.close();
+            }
+        }
+    }
+
+    @Test
+    void readsWireValuesAcrossInputBufferRefills() throws Exception {
+        StringBuilder repeated = new StringBuilder(20_000);
+        for (int i = 0; i < 20_000; i++) repeated.append('x');
+        String largeText = repeated.toString();
+        String wire = "[\"prefix\",\"" + largeText
+                + "\",{ \"nested\":[-0,1.23000000000000000001e-120,true,null]}]";
+        String json = "{\"wire\": " + wire + ",\"tail\":false}";
+
+        for (boolean readerInput : new boolean[]{false, true}) {
+            SimpleJsonParser parser = readerInput
+                    ? new SimpleJsonParser(new StringReader(json))
+                    : new SimpleJsonParser(json);
+            try {
+                assertTrue(parser.beginObject());
+                assertEquals("wire", parser.nextName());
+                assertEquals(wire, parser.readWireValue().toString());
+                assertEquals("tail", parser.nextName());
+                assertFalse(parser.readBooleanValue());
+                assertNull(parser.nextName());
+                parser.endDocument();
+            } finally {
+                parser.close();
+            }
+        }
+    }
+
+    @Test
+    void readsWireValuesFromArrayElementsAndContinuesTraversal() throws Exception {
+        String wire = "{ \"items\" : [1, 2, {\"ok\":true}] }";
+        try (SimpleJsonParser parser = new SimpleJsonParser("[0, " + wire + ", 2]")) {
+            assertTrue(parser.beginArray());
+            assertEquals(0, parser.readIntValue());
+            assertTrue(parser.nextElement());
+            assertEquals(wire, parser.readWireValue().toString());
+            assertTrue(parser.nextElement());
+            assertEquals(2, parser.readIntValue());
+            assertFalse(parser.nextElement());
+            parser.endDocument();
+        }
+    }
+
+    @Test
+    void readsAndWritesWireValuesWithoutChangingTheirRepresentation() throws Exception {
+        String wire = "{ \"number\":123456789012345678901, \"decimal\":1.2300e+4,"
+                + " \"text\":\"雪\\uD83D\\uDE00\", \"array\":[-0,true,null] }";
+        String input = "{\"payload\": " + wire + "}";
+
+        WireValue value;
+        try (SimpleJsonParser parser = new SimpleJsonParser(input)) {
+            assertTrue(parser.beginObject());
+            assertEquals("payload", parser.nextName());
+            value = parser.readWireValue();
+            assertEquals(wire, value.toString());
+            assertNull(parser.nextName());
+            parser.endDocument();
+        }
+
+        StringWriter rootOutput = new StringWriter();
+        try (SimpleJsonGenerator generator = new SimpleJsonGenerator(null, rootOutput)) {
+            generator.writeWireValue(value);
+            generator.endDocument();
+        }
+        assertEquals(wire, rootOutput.toString());
+
+        StringWriter nestedOutput = new StringWriter();
+        try (SimpleJsonGenerator generator = new SimpleJsonGenerator(null, nestedOutput)) {
+            generator.beginObject();
+            generator.writeName("payload");
+            generator.writeWireValue(value);
+            generator.endObject();
+            generator.endDocument();
+        }
+        assertEquals("{\"payload\":" + wire + "}", nestedOutput.toString());
+    }
+
+    @Test
+    void readsRootScalarWireValuesExactly() throws Exception {
+        for (String json : new String[]{"null", "-0", "1.2300e+12", "\"escaped\\ntext\"",
+                "\"\\u96ea\\uD83D\\uDE00\""}) {
+            try (SimpleJsonParser parser = new SimpleJsonParser(json)) {
+                assertEquals(json, parser.readWireValue().toString());
+                parser.endDocument();
+            }
+        }
+    }
 
     @Test
     void readsUnescapedAndEscapedStringsAcrossInputBuffers() throws Exception {
@@ -492,6 +609,31 @@ class SimpleJsonParserTest {
     void skipNextRejectsInvalidAndTruncatedLiteralsAtTheirNestedPath() {
         for (String value : new String[]{"tru", "fals", "nul", "truex", "falsex", "nullx"}) {
             assertSkippedValueFailsAtB(value);
+        }
+    }
+
+    @Test
+    void readWireValueRejectsMalformedJson() {
+        String[] invalidValues = {
+                "01", "-", "1.", "1e", "1e+", "1x",
+                "\"unterminated", "\"\\q\"", "\"\\u12xz\"",
+                "\"\\uD83D\"", "\"\\uDE00\"",
+                "tru", "fals", "nul", "truex", "falsex", "nullx",
+                "[1,]", "{\"a\":1,}", "[1 2]", "{\"a\":1 \"b\":2}"
+        };
+        for (String value : invalidValues) {
+            assertThrows(BindingException.class,
+                    () -> new SimpleJsonParser(new StringReader(value)).readWireValue(), value);
+            assertThrows(BindingException.class, () -> {
+                try (SimpleJsonParser parser = new SimpleJsonParser(
+                        new StringReader("{\"a\":[" + value + "]}"))) {
+                    assertTrue(parser.beginObject());
+                    assertEquals("a", parser.nextName());
+                    assertTrue(parser.beginArray());
+                    assertTrue(parser.nextElement());
+                    parser.readWireValue();
+                }
+            }, value);
         }
     }
 

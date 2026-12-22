@@ -37,11 +37,10 @@ class StreamingIOReadTest {
     }
 
     @Test
-    void rejectsWireValueReadingWithoutConsumingThePendingValue() throws Exception {
+    void readsWireValueFromSimpleParser() throws Exception {
         try (SimpleJsonParser parser = new SimpleJsonParser("{\"value\":[1,2]}")) {
-            BindingException error = assertThrows(BindingException.class, parser::readWireValue);
-            assertTrue(error.getMessage().contains("WireValue reading is not supported"));
-            assertEquals(org.sjf4j.JsonType.OBJECT, parser.peek());
+            assertEquals("{\"value\":[1,2]}", parser.readWireValue().toString());
+            parser.endDocument();
         }
     }
 

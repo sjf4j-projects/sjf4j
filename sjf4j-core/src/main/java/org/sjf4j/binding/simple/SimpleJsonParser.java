@@ -4,6 +4,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.FastStringReader;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Numbers;
@@ -544,6 +545,29 @@ public final class SimpleJsonParser extends StreamingParser {
         }
     }
 
+    /**
+     * Reads the pending JSON value directly from the parser input while
+     * validating it with the existing skip scanner.
+     */
+    @Override
+    public WireValue readWireValue() throws IOException {
+        peek();
+        bufferedType = null;
+        _prepareValuePathUnchecked();
+        _skipWhitespace();
+
+        StringBuilder captured = new StringBuilder();
+        wireCapture = captured;
+        try {
+            _skipValue();
+            return new WireValue(captured.toString());
+        } finally {
+            wireCapture = null;
+            _clearActivePath();
+            _valueDone();
+        }
+    }
+
     @Override
     public Object readRaw() throws IOException {
         if (readIfNull()) return null;
@@ -622,6 +646,7 @@ public final class SimpleJsonParser extends StreamingParser {
     private static final int MAX_GENERIC_NUMBER_LENGTH = 100;
     private final char[] inputBuffer;
     private int inputPos;
+    private StringBuilder wireCapture;
     private int inputLimit;
     private boolean inputEof;
     private boolean inputClosed;
@@ -844,7 +869,9 @@ public final class SimpleJsonParser extends StreamingParser {
     private int _read() throws IOException {
         if (inputPos == inputLimit && !_fillBuffer()) return -1;
         pos++;
-        return inputBuffer[inputPos++];
+        int c = inputBuffer[inputPos++];
+        if (wireCapture != null) wireCapture.append((char) c);
+        return c;
     }
 
     private int _peek() throws IOException {
