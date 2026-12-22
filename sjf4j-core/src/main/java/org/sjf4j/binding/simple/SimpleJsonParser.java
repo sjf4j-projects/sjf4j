@@ -45,6 +45,12 @@ public final class SimpleJsonParser extends StreamingParser {
         this(input, false);
     }
 
+    /**
+     * Creates a parser with an explicit numeric precision policy.
+     *
+     * @param input the JSON input reader
+     * @param exactNumbers whether numbers should preserve their exact representation
+     */
     public SimpleJsonParser(Reader input, boolean exactNumbers) {
         super(Backend.SIMPLE, exactNumbers);
         this.reader = input;
