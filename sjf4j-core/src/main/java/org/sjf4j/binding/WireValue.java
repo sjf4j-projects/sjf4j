@@ -7,7 +7,9 @@ import org.sjf4j.util.Asserts;
 /**
  * An opaque JSON value for streaming read/write operations.
  *
- * <p>The value is backed by either JSON text or UTF-8 encoded bytes.</p>
+ * <p>The value is backed by either JSON text or UTF-8 encoded bytes. Byte arrays
+ * are retained and returned directly to avoid copying; callers must not modify
+ * them while the value is in use.</p>
  */
 public final class WireValue {
 
