@@ -1,98 +1,39 @@
 package org.sjf4j.binding;
 
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Objects;
+
+import org.sjf4j.util.Asserts;
 
 /**
- * An encoded JSON value intended for streaming read/write operations.
+ * An opaque JSON value for streaming read/write operations.
  *
- * <p>A wire value is not an OBNT node. It is opaque to structural node
- * operations and must be handled by a streaming backend.</p>
- *
- * <p>Exactly one representation is retained: either Java text, or encoded
- * bytes together with the charset used to interpret those bytes. Byte input
- * is defensively copied and defaults to UTF-8.</p>
+ * <p>The value is backed by either JSON text or UTF-8 encoded bytes.</p>
  */
 public final class WireValue {
 
     private final String text;
     private final byte[] bytes;
-    private final Charset charset;
 
     /** Creates a wire value from JSON text. */
     public WireValue(String text) {
-        this.text = Objects.requireNonNull(text, "text");
+        this.text = Asserts.notNull(text, "text");
         this.bytes = null;
-        this.charset = null;
     }
 
     /** Creates a wire value from UTF-8 encoded JSON bytes. */
     public WireValue(byte[] bytes) {
-        this(bytes, StandardCharsets.UTF_8);
-    }
-
-    /** Creates a wire value from encoded JSON bytes and their charset. */
-    public WireValue(byte[] bytes, Charset charset) {
         this.text = null;
-        this.bytes = Objects.requireNonNull(bytes, "bytes").clone();
-        this.charset = Objects.requireNonNull(charset, "charset");
+        this.bytes = Asserts.notNull(bytes, "bytes");
     }
 
-    /** Returns whether this value is backed by Java text. */
-    public boolean isText() {
-        return text != null;
-    }
-
-    /** Returns whether this value is backed by encoded bytes. */
-    public boolean isBytes() {
-        return bytes != null;
-    }
-
-    /**
-     * Returns the JSON text.
-     *
-     * @throws IllegalStateException if this value is byte-backed
-     */
-    public String text() {
-        if (text == null) throw new IllegalStateException("wire value is byte-backed");
-        return text;
-    }
-
-    /**
-     * Returns a defensive copy of the encoded JSON bytes.
-     *
-     * @throws IllegalStateException if this value is text-backed
-     */
-    public byte[] bytes() {
-        if (bytes == null) throw new IllegalStateException("wire value is text-backed");
-        return bytes.clone();
-    }
-
-    /**
-     * Returns the charset associated with the encoded bytes.
-     *
-     * @throws IllegalStateException if this value is text-backed
-     */
-    public Charset charset() {
-        if (charset == null) throw new IllegalStateException("wire value is text-backed");
-        return charset;
-    }
-
+    /** Returns the JSON text, decoding UTF-8 bytes when necessary. */
     @Override
-    public boolean equals(Object other) {
-        if (this == other) return true;
-        if (!(other instanceof WireValue)) return false;
-        WireValue that = (WireValue) other;
-        return Objects.equals(text, that.text)
-                && Arrays.equals(bytes, that.bytes)
-                && Objects.equals(charset, that.charset);
+    public String toString() {
+        return text != null ? text : new String(bytes, StandardCharsets.UTF_8);
     }
 
-    @Override
-    public int hashCode() {
-        int result = Objects.hash(text, charset);
-        return 31 * result + Arrays.hashCode(bytes);
+    /** Returns the UTF-8 encoded JSON, encoding text when necessary. */
+    public byte[] toBytes() {
+        return bytes != null ? bytes : text.getBytes(StandardCharsets.UTF_8);
     }
 }

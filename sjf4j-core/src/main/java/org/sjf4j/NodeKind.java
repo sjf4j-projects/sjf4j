@@ -23,9 +23,6 @@ public enum NodeKind {
     /** Represents a null value node. */
     VALUE_NULL(JsonType.NULL),
 
-    /** Encoded JSON value; deliberately outside the OBNT node model. */
-    WIRE_VALUE(JsonType.UNKNOWN),
-
     /** Represents a string value node. */
     VALUE_STRING(JsonType.STRING),
     /** Represents a character as a string value. */
@@ -90,7 +87,10 @@ public enum NodeKind {
     UNKNOWN(JsonType.UNKNOWN),
 
     /** An absent selection, not an OBNT value or a JSON shape. */
-    MISSING(JsonType.UNKNOWN);
+    MISSING(JsonType.UNKNOWN),
+
+    /** Encoded JSON value; deliberately outside the OBNT node model. */
+    WIRE_VALUE(JsonType.UNKNOWN);
 
     private final JsonType jsonType;
 

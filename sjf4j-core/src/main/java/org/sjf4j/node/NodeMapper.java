@@ -80,9 +80,6 @@ public final class NodeMapper {
     public static <T> T copy(T node) {
         if (node == null) return null;
 
-        // WireValue is immutable and opaque; a shallow copy is the same instance.
-        if (node instanceof WireValue) return node;
-
         if (node instanceof String || node instanceof Number || node instanceof Boolean) {
             return node;
         }
@@ -181,6 +178,7 @@ public final class NodeMapper {
             return copied == content ? node : (T) Optional.ofNullable(copied);
         }
 
+        if (node instanceof WireValue) return node;
         return node;
     }
 
