@@ -114,8 +114,6 @@ public class OperationRegistry {
      */
     public static Object apply(Object target, PatchOperation operation) {
         OperationHandler handler = validatedHandler(operation);
-        NodeKind.requireObnt(target);
-        NodeKind.requireObnt(operation.getValue());
         JsonPointer path = operation.getPath();
         try {
             if (target == null && !_isRoot(path)) {
