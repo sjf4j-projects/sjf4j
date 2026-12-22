@@ -1,10 +1,10 @@
 package org.sjf4j.binding.simple;
 
-import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.BindingException;
+import org.sjf4j.binding.WireValue;
 
 import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
@@ -237,7 +237,7 @@ class SimpleJsonGeneratorTest {
         SimpleJsonGenerator rootGenerator = new SimpleJsonGenerator(null, root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[1,{\"ok\":true}]", root.toString());
+        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         SimpleJsonGenerator generator = new SimpleJsonGenerator(null, nested);

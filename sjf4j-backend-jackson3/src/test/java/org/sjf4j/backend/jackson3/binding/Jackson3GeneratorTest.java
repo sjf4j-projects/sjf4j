@@ -74,7 +74,7 @@ class Jackson3GeneratorTest {
         Jackson3Generator rootGenerator = new Jackson3Binder(new JsonFactory()).createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[1,{\"ok\":true}]", root.toString());
+        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         Jackson3Generator generator = new Jackson3Binder(new JsonFactory()).createGenerator(nested);

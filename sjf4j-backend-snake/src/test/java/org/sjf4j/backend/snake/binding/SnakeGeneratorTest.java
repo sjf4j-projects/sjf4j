@@ -1,9 +1,9 @@
 package org.sjf4j.backend.snake.binding;
 
-import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.exception.BindingException;
+import org.sjf4j.binding.WireValue;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;

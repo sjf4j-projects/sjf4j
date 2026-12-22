@@ -1,6 +1,5 @@
 package org.sjf4j.backend.gson.binding;
 
-import org.sjf4j.binding.WireValue;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonNull;
@@ -10,6 +9,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.binding.WireValue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -317,7 +317,7 @@ class GsonBinderTest {
         GsonGenerator rootGenerator = new GsonBinder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[1,{\"ok\":true}]", root.toString());
+        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         GsonGenerator generator = new GsonBinder().createGenerator(nested);

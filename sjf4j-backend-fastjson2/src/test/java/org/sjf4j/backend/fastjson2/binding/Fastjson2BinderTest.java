@@ -1,6 +1,5 @@
 package org.sjf4j.backend.fastjson2.binding;
 
-import org.sjf4j.binding.WireValue;
 import org.sjf4j.JsonType;
 
 import com.alibaba.fastjson2.JSONFactory;
@@ -14,6 +13,7 @@ import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
+import org.sjf4j.binding.WireValue;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -21,7 +21,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -592,7 +591,7 @@ class Fastjson2BinderTest {
         Fastjson2Generator rootGenerator = new Fastjson2Binder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[1,{\"ok\":true}]", root.toString());
+        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         Fastjson2Generator generator = new Fastjson2Binder().createGenerator(nested);
