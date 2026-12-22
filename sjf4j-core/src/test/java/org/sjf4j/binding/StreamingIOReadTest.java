@@ -6,6 +6,7 @@ import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.TypeReference;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.binding.simple.SimpleJsonParser;
 import org.sjf4j.binding.simple.SimpleJsonGenerator;
 import org.sjf4j.exception.BindingException;
