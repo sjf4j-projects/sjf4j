@@ -3,6 +3,7 @@ package org.sjf4j;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeMapper;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.NodeStream;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
