@@ -1,5 +1,6 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
