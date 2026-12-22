@@ -589,9 +589,9 @@ class Fastjson2BinderTest {
     void writesWireValueBytesToUtf8Output() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Fastjson2Generator generator = new Fastjson2Binder().createGenerator(output);
-        generator.writeWireValue(new WireValue("[\\"汉字\\"]".getBytes(StandardCharsets.UTF_8)));
+        generator.writeWireValue(new WireValue("[\"汉字\"]".getBytes(StandardCharsets.UTF_8)));
         generator.close();
-        assertEquals("[\\"汉字\\"]", new String(output.toByteArray(), StandardCharsets.UTF_8));
+        assertEquals("[\"汉字\"]", new String(output.toByteArray(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -600,7 +600,7 @@ class Fastjson2BinderTest {
         Fastjson2Generator rootGenerator = new Fastjson2Binder().createGenerator(root);
         rootGenerator.writeWireValue(new WireValue("[\"汉字\",{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
-        assertEquals("[\\"汉字\\",{\\"ok\\":true}]", root.toString());
+        assertEquals("[\"汉字\",{\"ok\":true}]", root.toString());
 
         StringWriter nested = new StringWriter();
         Fastjson2Generator generator = new Fastjson2Binder().createGenerator(nested);
