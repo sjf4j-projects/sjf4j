@@ -72,8 +72,8 @@ class JsonTypeTest {
         assertFalse(NodeKind.of(value).isObject());
         assertFalse(NodeKind.of(value).isArray());
         assertFalse(NodeKind.of(value).isRaw());
-        assertEquals(JsonType.UNKNOWN, JsonType.of(value));
-        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(WireValue.class));
+        assertThrows(NodeException.class, () -> JsonType.of(value));
+        assertThrows(NodeException.class, () -> JsonType.rawOf(WireValue.class));
         assertTrue(TypeRegistry.registerTypeInfo(WireValue.class).isNone());
     }
 
