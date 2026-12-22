@@ -48,7 +48,15 @@ class WireValueBoundaryTest {
         assertThrows(NodeException.class, () -> NodeMapper.toJsonObject(containingWire, NodeConfig.DEFAULT));
         JsonObject object = new JsonObject();
         object.put("wire", WIRE);
+        assertThrows(NodeException.class, object::toMap);
+        assertThrows(NodeException.class, object::copy);
         assertThrows(NodeException.class, () -> NodeMapper.toMap(object, NodeConfig.DEFAULT));
+        org.sjf4j.JsonArray jsonArray = new org.sjf4j.JsonArray();
+        jsonArray.add(WIRE);
+        assertThrows(NodeException.class, jsonArray::copy);
+        assertThrows(NodeException.class, jsonArray::toList);
+        assertThrows(NodeException.class, jsonArray::toArray);
+        assertThrows(NodeException.class, jsonArray::toSet);
         ArrayList<Object> array = new ArrayList<>();
         array.add(WIRE);
         assertThrows(NodeException.class, () -> NodeMapper.toJsonArray(array, NodeConfig.DEFAULT));
