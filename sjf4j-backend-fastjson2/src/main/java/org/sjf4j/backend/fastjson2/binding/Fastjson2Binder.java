@@ -1,8 +1,9 @@
 package org.sjf4j.backend.fastjson2.binding;
 
-import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONReader;
+import com.alibaba.fastjson2.reader.ObjectReaderProvider;
 import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.writer.ObjectWriterProvider;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.binding.StreamingIO;
@@ -21,25 +22,25 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * JSON binder backed directly by Fastjson2's streaming reader and writer.
- * Each binder owns one reader context with a fixed generic number policy.
- * The writer context is reused; SJF4J controls omission of null object members.
+ * Each binder owns reader and writer contexts with AutoType disabled.
+ * SJF4J controls JSON traversal and omission of null object members.
  */
 public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Generator> {
 
     private final JSONReader.Context readerContext;
     private final JSONWriter.Context writerContext;
 
-    /** Creates a binder with default Fastjson2 contexts. */
+    /** Creates a binder with isolated Fastjson2 providers and default settings. */
     public Fastjson2Binder() {
-        this(JSONFactory.createReadContext(), JSONFactory.createWriteContext(), NodeConfig.DEFAULT);
+        this(_createReadContext(), _createWriteContext(), NodeConfig.DEFAULT);
     }
 
     /**
-     * Creates a binder with default backend settings and supplied node configuration.
+     * Creates a binder with isolated Fastjson2 providers and supplied node configuration.
      * @param config the SJF4J node configuration
      */
     public Fastjson2Binder(NodeConfig config) {
-        this(JSONFactory.createReadContext(), JSONFactory.createWriteContext(), config);
+        this(_createReadContext(), _createWriteContext(), config);
     }
 
     /**
@@ -93,6 +94,18 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
             binder.readerContext.config(JSONReader.Feature.UseBigDecimalForFloats, false);
         }
         return binder;
+    }
+
+    private static JSONReader.Context _createReadContext() {
+        ObjectReaderProvider provider = new ObjectReaderProvider();
+        provider.setDisableAutoType(true);
+        return new JSONReader.Context(provider);
+    }
+
+    private static JSONWriter.Context _createWriteContext() {
+        ObjectWriterProvider provider = new ObjectWriterProvider();
+        provider.setDisableAutoType(true);
+        return new JSONWriter.Context(provider);
     }
 
     private static JSONReader.Context _copyReadContext(JSONReader.Context source) {

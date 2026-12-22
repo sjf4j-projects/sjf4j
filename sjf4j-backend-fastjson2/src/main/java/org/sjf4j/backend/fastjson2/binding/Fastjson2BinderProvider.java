@@ -1,6 +1,5 @@
 package org.sjf4j.backend.fastjson2.binding;
 
-import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter;
 import org.sjf4j.NodeConfig;
@@ -10,9 +9,9 @@ import org.sjf4j.binding.Binder;
 import org.sjf4j.util.Asserts;
 
 /**
- * Service provider for Fastjson2 JSON binding, selected below Gson and above
- * JSON-P by default. {@link #of(JSONReader.Context, JSONWriter.Context)} uses
- * the supplied settings; each binder copies one read context for its numeric policy.
+ * Service provider for Fastjson2 streaming JSON I/O, selected below Gson and
+ * above JSON-P by default. Default binders use isolated providers; explicitly
+ * supplied contexts retain their caller-configured providers.
  */
 public final class Fastjson2BinderProvider implements BinderProvider {
 
@@ -54,6 +53,6 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Fastjson2Binder(JSONFactory.createReadContext(), JSONFactory.createWriteContext(), config);
+        return new Fastjson2Binder(config);
     }
 }
