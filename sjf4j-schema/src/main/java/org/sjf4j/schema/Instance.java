@@ -248,7 +248,6 @@ public final class Instance {
      * Encoded children are cached by key to avoid repeated value-binding encoding.
      */
     Instance inferSubByKey(String key, Object subNode, PropertyInfo property, Instance reusedLeaf) {
-        NodeKind.requireObnt(subNode);
         if (jsonType() != JsonType.OBJECT)
             throw new NodeException("Type mismatch: inferSubByKey() requires OBJECT node, but was " + jsonType());
         if (subInstanceCache != null) {
@@ -270,7 +269,6 @@ public final class Instance {
      * Encoded children are cached by index key to avoid repeated encoding.
      */
     Instance inferSubByIndex(int idx, Object subNode, Instance reusedLeaf) {
-        NodeKind.requireObnt(subNode);
         if (jsonType() != JsonType.ARRAY)
             throw new NodeException("Type mismatch: inferSubByIndex() requires ARRAY node, but was " + jsonType());
         if (subInstanceCache != null) {
