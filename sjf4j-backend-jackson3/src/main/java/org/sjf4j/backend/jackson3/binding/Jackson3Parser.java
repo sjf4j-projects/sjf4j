@@ -4,6 +4,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.util.Numbers;
 import org.sjf4j.util.Asserts;
@@ -29,6 +30,7 @@ import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -576,6 +578,52 @@ public final class Jackson3Parser extends StreamingParser {
         JsonToken current = nextValue();
         requireValue(current, "value");
         parser.skipChildren();
+    }
+
+    @Override
+    public WireValue readWireValue() throws IOException {
+        JsonToken pending = pendingToken();
+        requireValue(pending, "wire value");
+
+        tools.jackson.core.TokenStreamLocation startLocation = parser.currentTokenLocation();
+        Object source = startLocation.contentReference().getRawContent();
+        long startByte = startLocation.getByteOffset();
+        long startChar = startLocation.getCharOffset();
+        boolean byteSource = source instanceof byte[] && startByte >= 0;
+        boolean charSource = (source instanceof String || source instanceof char[])
+                && startChar >= 0;
+        if (!byteSource && !charSource) {
+            throw new BindingException("WireValue reading requires an in-memory String or byte[] Jackson source");
+        }
+
+        JsonToken current = nextValue();
+        if (current == JsonToken.START_OBJECT || current == JsonToken.START_ARRAY) {
+            parser.skipChildren();
+        }
+        parser.finishToken();
+
+        tools.jackson.core.TokenStreamLocation endLocation = parser.currentLocation();
+        if (byteSource) {
+            long end = endLocation.getByteOffset();
+            byte[] bytes = (byte[]) source;
+            if (end < startByte || end > bytes.length) {
+                throw new IOException("Jackson did not report usable byte offsets for WireValue");
+            }
+            return new WireValue(Arrays.copyOfRange(bytes, (int) startByte, (int) end));
+        }
+
+        long end = endLocation.getCharOffset();
+        if (end < startChar) {
+            throw new IOException("Jackson did not report usable character offsets for WireValue");
+        }
+        if (source instanceof String) {
+            String text = (String) source;
+            if (end > text.length()) throw new IOException("Jackson character offset exceeds source length");
+            return new WireValue(text.substring((int) startChar, (int) end));
+        }
+        char[] chars = (char[]) source;
+        if (end > chars.length) throw new IOException("Jackson character offset exceeds source length");
+        return new WireValue(new String(chars, (int) startChar, (int) (end - startChar)));
     }
 
     @Override
