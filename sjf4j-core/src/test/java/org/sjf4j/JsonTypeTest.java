@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.binding.WireValue;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.ValueToRaw;
@@ -73,8 +72,8 @@ class JsonTypeTest {
         assertFalse(NodeKind.of(value).isObject());
         assertFalse(NodeKind.of(value).isArray());
         assertFalse(NodeKind.of(value).isRaw());
-        assertThrows(NodeException.class, () -> JsonType.of(value));
-        assertThrows(NodeException.class, () -> JsonType.rawOf(WireValue.class));
+        assertEquals(JsonType.UNKNOWN, JsonType.of(value));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(WireValue.class));
         assertTrue(TypeRegistry.registerTypeInfo(WireValue.class).isNone());
     }
 
