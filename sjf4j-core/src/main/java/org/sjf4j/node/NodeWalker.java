@@ -1554,17 +1554,28 @@ public final class NodeWalker {
             throw new NullPointerException("'node' must not be null");
         }
         if (node instanceof Map) {
-            return ((Map<String, Object>) node).put(key, value);
+            Map<String, Object> map = (Map<String, Object>) node;
+            Object old = map.get(key);
+            NodeKind.requireObnt(old);
+            map.put(key, value);
+            return old;
         }
         if (node instanceof JsonObject) {
-            return ((JsonObject) node).put(key, value);
+            JsonObject object = (JsonObject) node;
+            Object old = object.getNode(key);
+            NodeKind.requireObnt(old);
+            object.put(key, value);
+            return old;
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             JsonType shape = ti.externalNode.jsonType(node);
             if (shape == JsonType.OBJECT) {
-                return ti.externalNode.putInObject(node, key, value);
+                Object old = ti.externalNode.getInObject(node, key);
+                NodeKind.requireObnt(old);
+                ti.externalNode.putInObject(node, key, value);
+                return old;
             }
         }
         if (ti.pojoInfo != null) {
@@ -1600,16 +1611,27 @@ public final class NodeWalker {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         if (node instanceof Map) {
-            return ((Map<String, Object>) node).remove(key);
+            Map<String, Object> map = (Map<String, Object>) node;
+            Object old = map.get(key);
+            NodeKind.requireObnt(old);
+            map.remove(key);
+            return old;
         }
         if (node instanceof JsonObject) {
-            return ((JsonObject) node).remove(key);
+            JsonObject object = (JsonObject) node;
+            Object old = object.getNode(key);
+            NodeKind.requireObnt(old);
+            object.remove(key);
+            return old;
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
-                return ti.externalNode.removeInObject(node, key);
+                Object old = ti.externalNode.getInObject(node, key);
+                NodeKind.requireObnt(old);
+                ti.externalNode.removeInObject(node, key);
+                return old;
             }
         }
         if (ti.pojoInfo != null) {
@@ -1636,18 +1658,34 @@ public final class NodeWalker {
         Asserts.notNull(key, "key");
         Asserts.notNull(computer, "computer");
         if (node instanceof Map) {
-            return ((Map<String, T>) node).computeIfAbsent(key, computer);
+            Map<String, T> map = (Map<String, T>) node;
+            T old = map.get(key);
+            NodeKind.requireObnt(old);
+            if (old != null) return old;
+            T value = computer.apply(key);
+            NodeKind.requireObnt(value);
+            if (value != null) map.put(key, value);
+            return value;
         }
         if (node instanceof JsonObject) {
-            return ((JsonObject) node).computeIfAbsent(key, computer);
+            JsonObject object = (JsonObject) node;
+            T old = (T) object.getNode(key);
+            NodeKind.requireObnt(old);
+            if (old != null) return old;
+            T value = computer.apply(key);
+            NodeKind.requireObnt(value);
+            if (value != null) object.put(key, value);
+            return value;
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 T old = (T) ti.externalNode.getInObject(node, key);
+                NodeKind.requireObnt(old);
                 if (old != null) return old;
                 T newNode = computer.apply(key);
+                NodeKind.requireObnt(newNode);
                 if (newNode != null) ti.externalNode.putInObject(node, key, newNode);
                 return newNode;
             }
@@ -1656,10 +1694,12 @@ public final class NodeWalker {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
             if (propertyInfo != null) {
                 T old = propertyInfo.gettable ? (T) propertyInfo.invokeGetter(node) : null;
+                NodeKind.requireObnt(old);
                 if (old != null) {
                     return old;
                 }
                 T newNode = computer.apply(key);
+                NodeKind.requireObnt(newNode);
                 if (newNode != null) {
                     propertyInfo.invokeSetter(node, newNode);
                 }
@@ -1725,7 +1765,10 @@ public final class NodeWalker {
             int size = list.size();
             idx = idx < 0 ? size + idx : idx;
             if (idx >= 0 && idx < size) {
-                return list.set(idx, value);
+                Object old = list.get(idx);
+                NodeKind.requireObnt(old);
+                list.set(idx, value);
+                return old;
             }
             if (allowAppend && idx == size) {
                 list.add(value);
@@ -1736,7 +1779,10 @@ public final class NodeWalker {
         if (node instanceof JsonArray) {
             JsonArray ja = (JsonArray) node;
             if (ja.containsIndex(idx)) {
-                return ja.set(idx, value);
+                Object old = ja.getNode(idx);
+                NodeKind.requireObnt(old);
+                ja.set(idx, value);
+                return old;
             }
             if (allowAppend && idx == ja.size()) {
                 ja.add(value);
@@ -1749,6 +1795,7 @@ public final class NodeWalker {
             idx = idx < 0 ? len + idx : idx;
             if (idx >= 0 && idx < len) {
                 Object old = Array.get(node, idx);
+                NodeKind.requireObnt(old);
                 Array.set(node, idx, value);
                 return old;
             }
@@ -1896,10 +1943,17 @@ public final class NodeWalker {
         if (node instanceof List) {
             List<Object> list = (List<Object>) node;
             idx = idx < 0 ? list.size() + idx : idx;
-            return list.remove(idx);
+            Object old = list.get(idx);
+            NodeKind.requireObnt(old);
+            list.remove(idx);
+            return old;
         }
         if (node instanceof JsonArray) {
-            return ((JsonArray) node).remove(idx);
+            JsonArray array = (JsonArray) node;
+            Object old = array.getNode(idx);
+            NodeKind.requireObnt(old);
+            array.remove(idx);
+            return old;
         }
         if (node.getClass().isArray()) {
             throw new NodeException("cannot remove at index " + idx +
@@ -1912,7 +1966,10 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
-                return ti.externalNode.removeInArray(node, idx);
+                Object old = ti.externalNode.getInArray(node, idx);
+                NodeKind.requireObnt(old);
+                ti.externalNode.removeInArray(node, idx);
+                return old;
             }
         }
         if (ti.optionalKind != null) {
