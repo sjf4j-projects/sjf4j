@@ -1,6 +1,5 @@
 package org.sjf4j.schema;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
@@ -85,7 +84,6 @@ public final class RuntimeValidator {
      * @throws SchemaException if a schema cannot be loaded or compiled
      */
     public ValidationResult validate(Object pojo) {
-        NodeKind.requireObnt(pojo);
         if (pojo == null) return ValidationResult.SUCCESS;
         Class<?> pojoClazz = pojo.getClass();
 
