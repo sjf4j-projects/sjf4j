@@ -93,7 +93,7 @@ public final class Jackson3Binder extends Binder<Jackson3Parser, Jackson3Generat
     public Jackson3Parser createParser(String input) throws IOException {
         return new Jackson3Parser(factory.createParser(
                 READ_CONTEXT,
-                Asserts.notNull(input, "input")));
+                Asserts.notNull(input, "input")), config.exactNumbers);
     }
 
     @Override
