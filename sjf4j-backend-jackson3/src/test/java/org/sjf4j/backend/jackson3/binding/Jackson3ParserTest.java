@@ -52,6 +52,27 @@ class Jackson3ParserTest {
     }
 
     @Test
+    void readsWireValuesFromStringAndUtf8SourcesWithoutMaterializingNodes() throws Exception {
+        String value = "{ \"large\":9223372036854775808123,\"decimal\":1234567890.1234567890123456789,"
+                + "\"text\":\"雪😀\" }";
+        String json = "{\"extension\":" + value + ",\"tail\":[-0,1e+100]}";
+        Jackson3Binder binder = new Jackson3Binder();
+        for (boolean utf8 : new boolean[]{false, true}) {
+            try (Jackson3Parser parser = utf8
+                    ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    : binder.createParser(json)) {
+                assertTrue(parser.beginObject());
+                assertEquals("extension", parser.nextName());
+                assertEquals(value, parser.readWireValue().toString());
+                assertEquals("tail", parser.nextName());
+                assertEquals("[-0,1e+100]", parser.readWireValue().toString());
+                assertNull(parser.nextName());
+                parser.endDocument();
+            }
+        }
+    }
+
+    @Test
     void readsCharsDirectlyWithUtf8AndPrefetchedTokens() throws Exception {
         String json = "[\"A\",\"\\n\",\"é\",\"😀\",null,\"\",12]";
         for (boolean utf8 : new boolean[]{false, true}) {
