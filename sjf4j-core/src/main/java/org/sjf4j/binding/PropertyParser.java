@@ -295,6 +295,13 @@ public interface PropertyParser {
             };
         }
 
+        if (fieldBoxed == WireValue.class) {
+            return (parser, owner, ownerType, ownerBoxed, config) -> {
+                WireValue value = parser.readWireValue();
+                Invokers.invokeSetter(fieldName, setterHandle, setterLambda, owner, value);
+            };
+        }
+
         // Resolve metadata lazily and reuse it for subsequent reads through StreamingIO.
 
         return (parser, owner, ownerType, ownerBoxed, config) -> {

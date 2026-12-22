@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.binding.simple.SimpleJsonGenerator;
 import org.sjf4j.exception.BindingException;
 
@@ -256,6 +257,30 @@ class StreamingIOWriteTest {
             }
         }
         assertEquals("{}", sw.toString());
+    }
+
+    @Test
+    void writesWireValueAsRootAndPojoProperty() {
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+        String wire = "{ \"number\":12345678901234567890, \"items\":[true,null] }";
+        assertEquals(wire, binder.writeNodeAsString(new WireValue(wire)));
+        assertEquals("{\"extension\":" + wire + "}",
+                binder.writeNodeAsString(new WireHolder(new WireValue(wire))));
+        for (String json : new String[]{"42", "\"text\"", "[1,true,null]"}) {
+            assertEquals(json, binder.writeNodeAsString(new WireValue(json)));
+        }
+        assertEquals("null", binder.writeNodeAsString(new WireValue("null")));
+        assertEquals("{\"extension\":null}",
+                binder.writeNodeAsString(new WireHolder(null)));
+    }
+
+    static class WireHolder {
+        public WireValue extension;
+
+        WireHolder() {}
+        WireHolder(WireValue extension) {
+            this.extension = extension;
+        }
     }
 
     private static final class UnsupportedNode {}

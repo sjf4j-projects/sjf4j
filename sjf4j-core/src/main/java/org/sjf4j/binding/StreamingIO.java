@@ -183,6 +183,10 @@ public final class StreamingIO {
                 return readArray(parser, type, boxed, null, null, null, config);
             }
 
+            if (boxed == WireValue.class) {
+                return parser.readWireValue();
+            }
+
             // A null TypeInfo means metadata has not been resolved. NONE
             // means it was resolved and there is no registered binding.
             if (typeInfo == null) {
@@ -1242,6 +1246,11 @@ public final class StreamingIO {
             _writeNode(generator, Optionals.unwrap(node, ti.optionalKind), TypeInfo.NONE, config);
             return;
         }
+        if (clazz == WireValue.class) {
+            generator.writeWireValue((WireValue) node);
+            return;
+        }
+
         throw new BindingException("unsupported node type '" + Types.name(node) + "'");
     }
 

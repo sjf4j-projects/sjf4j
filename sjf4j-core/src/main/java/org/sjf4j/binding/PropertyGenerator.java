@@ -214,6 +214,18 @@ public interface PropertyGenerator {
             return _createForArray(fieldName, getterHandle, getterLambda, contentTypeInfo);
         }
 
+        if (fieldBoxed == WireValue.class) {
+            return (generator, preparedName, owner, config, count) -> {
+                Object value = Invokers.invokeGetter(fieldName, getterHandle, getterLambda, owner);
+                if (value == null) {
+                    return _writeNullValueField(generator, preparedName, config, count);
+                }
+                count = _writeName(generator, preparedName, count);
+                generator.writeWireValue((WireValue) value);
+                return count;
+            };
+        }
+
         return _createForObject(fieldName, fieldBoxed, getterHandle, getterLambda, typeInfo);
     }
 

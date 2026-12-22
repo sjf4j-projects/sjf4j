@@ -6,6 +6,7 @@ import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.TypeReference;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.binding.simple.SimpleJsonParser;
 import org.sjf4j.binding.simple.SimpleJsonGenerator;
 import org.sjf4j.exception.BindingException;
@@ -253,6 +254,50 @@ class StreamingIOReadTest {
                 parser.close();
             }
         }
+    }
+
+    @Test
+    void readsWireValueAsRootAndPojoProperty() throws Exception {
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+
+        String wire = "{ \"large\":12345678901234567890, \"items\":[true,null] }";
+        WireValue root = (WireValue) binder.readNode(wire, WireValue.class);
+        assertEquals(wire, root.toString());
+
+        WireHolder holder = (WireHolder) binder.readNode(
+                "{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}", WireHolder.class);
+        assertEquals("{ \"x\":[1,2] }", holder.extension.toString());
+
+        for (String json : new String[]{"42", "\"text\"", "[1,true,null]"}) {
+            WireValue value = (WireValue) binder.readNode(json, WireValue.class);
+            assertEquals(json, value.toString());
+        }
+
+        WireValue jsonNull = (WireValue) binder.readNode("null", WireValue.class);
+        assertEquals("null", jsonNull.toString());
+
+        WireHolder nullProperty = (WireHolder) binder.readNode(
+                "{\"extension\":null}", WireHolder.class);
+        assertEquals("null", nullProperty.extension.toString());
+    }
+
+    @Test
+    void roundTripsPojoWithWireValueProperty() {
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+        String input = "{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}";
+
+        WireHolder first = (WireHolder) binder.readNode(input, WireHolder.class);
+        String output = binder.writeNodeAsString(first);
+        assertEquals("{\"name\":\"document\",\"extension\":{ \"x\":[1,2] }}", output);
+
+        WireHolder second = (WireHolder) binder.readNode(output, WireHolder.class);
+        assertEquals(first.name, second.name);
+        assertEquals(first.extension.toString(), second.extension.toString());
+    }
+
+    static class WireHolder {
+        public String name;
+        public WireValue extension;
     }
 
     static class NameHolder {
