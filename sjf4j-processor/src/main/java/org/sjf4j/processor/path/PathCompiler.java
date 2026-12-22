@@ -7,6 +7,7 @@ import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.type.TypeSystem;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.creator.CreatorPlan;
@@ -48,6 +49,12 @@ final class PathCompiler {
             NavigatorPlan.Get plan,
             GeneratedClass generated) {
 
+        if (isWireValue(plan.root.asType())
+                || isWireValue(plan.method.getReturnType())) {
+            error(plan.method, generated, "@GetByPath cannot use WireValue; it is not an OBNT node");
+            return null;
+        }
+
         TypeMirror currentType = plan.root.asType();
         List<Step> steps = new ArrayList<>();
         PathSegment[] segments = plan.path.segments();
@@ -74,6 +81,10 @@ final class PathCompiler {
             steps.add(step);
 
             currentType = step.resultType;
+            if (isWireValue(currentType)) {
+                error(plan.method, generated, "@GetByPath cannot select WireValue; it is not an OBNT node");
+                return null;
+            }
         }
 
         TypeMirror projected = types.optionalProjectionType(currentType, plan.method.getReturnType());
@@ -104,6 +115,12 @@ final class PathCompiler {
     PathPlan.Put compilePut(
             NavigatorPlan.Put plan,
             GeneratedClass generated) {
+
+        if (types.nodeKind(plan.root.asType()) == CompiledNodeKind.WIRE_VALUE
+                || isWireValue(plan.value.asType())) {
+            error(plan.method, generated, plan.annotation + " cannot use WireValue; it is not an OBNT node");
+            return null;
+        }
 
         TypeMirror currentType = plan.root.asType();
         PathSegment[] segments = plan.path.segments();
@@ -653,6 +670,13 @@ final class PathCompiler {
                 generated.originName() +
                         ": " +
                         message);
+    }
+
+    private boolean isWireValue(TypeMirror type) {
+        while (types.nodeKind(type).isOptional()) {
+            type = context.access.readOwnerType(type);
+        }
+        return types.nodeKind(type) == CompiledNodeKind.WIRE_VALUE;
     }
 
     private TypeMirror type(String qualifiedName) {

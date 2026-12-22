@@ -1283,7 +1283,7 @@ public final class StreamingIO {
                         && external.nodeType() == external.childType();
                 for (Map.Entry<String, Object> entry : external.entrySetInObject(node)) {
                     Object value = entry.getValue();
-                    if (!config.includeNulls && (value == null ||
+                    if (!config.includeNulls && !(value instanceof WireValue) && (value == null ||
                             (nativeChildren ? external.jsonType(value) : JsonType.of(value)) == JsonType.NULL)) {
                         continue;
                     }

@@ -79,6 +79,7 @@ public final class NodeMapper {
     @SuppressWarnings({"unchecked", "SuspiciousSystemArraycopy"})
     public static <T> T copy(T node) {
         if (node == null) return null;
+        if (node instanceof WireValue) return node;
 
         if (node instanceof String || node instanceof Number || node instanceof Boolean) {
             return node;
@@ -87,8 +88,10 @@ public final class NodeMapper {
         Class<?> rawClazz = node.getClass();
         if (node instanceof Map) {
             if (rawClazz == LinkedHashMap.class) {
+                for (Object value : ((Map<?, ?>) node).values()) NodeKind.requireObnt(value);
                 return (T) new LinkedHashMap<>((Map<String, Object>) node);
             }
+            for (Object value : ((Map<?, ?>) node).values()) NodeKind.requireObnt(value);
             ContainerInfo ci = TypeRegistry.registerTypeInfo(rawClazz).containerInfo;
             if (ci.externalNode != null) {
                 return (T) ci.externalNode.copy(node);
@@ -99,8 +102,10 @@ public final class NodeMapper {
         }
         if (node instanceof List) {
             if (rawClazz == ArrayList.class) {
+                for (Object value : (List<?>) node) NodeKind.requireObnt(value);
                 return (T) new ArrayList<>((List<Object>) node);
             }
+            for (Object value : (List<?>) node) NodeKind.requireObnt(value);
             ContainerInfo ci = TypeRegistry.registerTypeInfo(rawClazz).containerInfo;
             if (ci.externalNode != null) {
                 return (T) ci.externalNode.copy(node);
@@ -111,24 +116,31 @@ public final class NodeMapper {
         }
 
         if (rawClazz == JsonObject.class) {
+            NodeWalker.forEachObject(node, (key, value) -> {});
             return (T) ((JsonObject) node).copy();
         }
         if (rawClazz == JsonArray.class) {
+            NodeWalker.forEachArray(node, (index, value) -> {});
             return (T) ((JsonArray) node).copy();
         }
         if (node instanceof JsonArray) {
             PojoInfo pi = TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
             JsonArray jajo = (JsonArray) pi.requireCreatorInfo().forceNewPojo();
+            NodeWalker.forEachArray(node, (index, value) -> {});
             jajo.addAll(node);
             return (T) jajo;
         }
         if (rawClazz.isArray()) {
             int len = Array.getLength(node);
+            if (!rawClazz.getComponentType().isPrimitive()) {
+                for (int i = 0; i < len; i++) NodeKind.requireObnt(Array.get(node, i));
+            }
             Object arr = Array.newInstance(node.getClass().getComponentType(), len);
             System.arraycopy(node, 0, arr, 0, len);
             return (T) arr;
         }
         if (node instanceof Set) {
+            for (Object value : (Set<?>) node) NodeKind.requireObnt(value);
             Set<Object> set = TypeRegistry.newSetContainer(rawClazz, 0, true);
             set.addAll((Set<Object>) node);
             return (T) set;
@@ -139,6 +151,12 @@ public final class NodeMapper {
             return (T) ti.valueSet.defaultInfo.valueCopy(node);
         }
         if (ti.externalNode != null) {
+            JsonType jsonType = ti.externalNode.jsonType(node);
+            if (jsonType == JsonType.OBJECT) {
+                NodeWalker.forEachObject(node, (key, value) -> {});
+            } else if (jsonType == JsonType.ARRAY) {
+                NodeWalker.forEachArray(node, (index, value) -> {});
+            }
             return (T) ti.externalNode.copy(node);
         }
         if (ti.pojoInfo != null) {
@@ -154,6 +172,7 @@ public final class NodeMapper {
             // POJO and JOJO share the same static-property/creator path.
             for (PropertyInfo property : pi.gettableProperties) {
                 Object value = property.invokeGetter(node);
+                NodeKind.requireObnt(value);
                 int argIdx = ci.getArgIndexOrAlias(property.name);
                 if (argIdx >= 0) {
                     session.acceptCtorArg(argIdx, value);
@@ -166,6 +185,7 @@ public final class NodeMapper {
             // a second time or treating them as dynamic keys.
             if (dynamic != null) {
                 for (Map.Entry<String, Object> entry : dynamic.entrySet()) {
+                    NodeKind.requireObnt(entry.getValue());
                     session.acceptDynamic(entry.getKey(), entry.getValue());
                 }
             }
@@ -174,11 +194,11 @@ public final class NodeMapper {
         if (ti.optionalKind != null) {
             if (ti.optionalKind != NodeKind.OPTIONAL) return node;
             Object content = ((Optional<?>) node).orElse(null);
+            NodeKind.requireObnt(content);
             Object copied = copy(content);
             return copied == content ? node : (T) Optional.ofNullable(copied);
         }
 
-        if (node instanceof WireValue) return node;
         return node;
     }
 
@@ -195,6 +215,7 @@ public final class NodeMapper {
      * must use a String raw representation under the selected value format.
      */
     public static String toString(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof String) return (String) node;
         if (node instanceof Character) return node.toString();
@@ -226,6 +247,7 @@ public final class NodeMapper {
      * @throws NodeException if the node is not a supported scalar
      */
     public static String asString(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof String) return (String) node;
         if (node instanceof Number || node instanceof Boolean || node instanceof Character) {
@@ -260,6 +282,7 @@ public final class NodeMapper {
      * Empty or multi-character strings are rejected.
      */
     public static Character toChar(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Character) return (Character) node;
 
@@ -276,6 +299,7 @@ public final class NodeMapper {
      * Returns {@code null} for an absent or empty string.
      */
     public static Character asChar(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Character) return (Character) node;
 
@@ -288,6 +312,7 @@ public final class NodeMapper {
      * Numeric ordinals are not accepted.
      */
     public static <E extends Enum<E>> E toEnum(Object node, Class<E> enumClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(enumClazz, "enumClazz");
         if (node == null) return null;
         if (enumClazz.isInstance(node)) return enumClazz.cast(node);
@@ -308,6 +333,7 @@ public final class NodeMapper {
      * not ordinals. Returns {@code null} for an unknown name or invalid ordinal.
      */
     public static <E extends Enum<E>> E asEnum(Object node, Class<E> enumClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(enumClazz, "enumClazz");
         if (node == null) return null;
         if (enumClazz.isInstance(node)) return enumClazz.cast(node);
@@ -352,6 +378,7 @@ public final class NodeMapper {
      * strings or booleans. The selected value codec must have a numeric raw type.
      */
     public static Number toNumber(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Number) return (Number) node;
 
@@ -377,6 +404,7 @@ public final class NodeMapper {
      * Invalid numeric text follows {@link Numbers#parseNumber(String)} semantics.
      */
     public static Number asNumber(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Number) return (Number) node;
         if (node instanceof Boolean) return (Boolean) node ? 1 : 0;
@@ -408,6 +436,7 @@ public final class NodeMapper {
      * Converts a node to a Long with strict type checking.
      */
     public static Long toLong(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toLong(n);
@@ -417,6 +446,7 @@ public final class NodeMapper {
      * Converts a node to a Long with flexible type conversion.
      */
     public static Long asLong(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toLong(n);
@@ -426,6 +456,7 @@ public final class NodeMapper {
      * Converts a node to an Integer with strict type checking.
      */
     public static Integer toInt(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toInt(n);
@@ -435,6 +466,7 @@ public final class NodeMapper {
      * Converts a node to an Integer with flexible type conversion.
      */
     public static Integer asInt(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toInt(n);
@@ -444,6 +476,7 @@ public final class NodeMapper {
      * Converts a node to a Short with strict type checking.
      */
     public static Short toShort(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toShort(n);
@@ -453,6 +486,7 @@ public final class NodeMapper {
      * Converts a node to a Short with flexible type conversion.
      */
     public static Short asShort(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toShort(n);
@@ -462,6 +496,7 @@ public final class NodeMapper {
      * Converts a node to Byte using strict conversion.
      */
     public static Byte toByte(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toByte(n);
@@ -471,6 +506,7 @@ public final class NodeMapper {
      * Converts a node to Byte using lenient conversion.
      */
     public static Byte asByte(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toByte(n);
@@ -480,6 +516,7 @@ public final class NodeMapper {
      * Converts a node to Double using strict conversion.
      */
     public static Double toDouble(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toDouble(n);
@@ -489,6 +526,7 @@ public final class NodeMapper {
      * Converts a node to Double using lenient conversion.
      */
     public static Double asDouble(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toDouble(n);
@@ -498,6 +536,7 @@ public final class NodeMapper {
      * Converts a node to Float using strict conversion.
      */
     public static Float toFloat(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toFloat(n);
@@ -507,6 +546,7 @@ public final class NodeMapper {
      * Converts a node to Float using lenient conversion.
      */
     public static Float asFloat(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toFloat(n);
@@ -516,6 +556,7 @@ public final class NodeMapper {
      * Converts a node to BigInteger using strict conversion.
      */
     public static BigInteger toBigInteger(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toBigInteger(n);
@@ -525,6 +566,7 @@ public final class NodeMapper {
      * Converts a node to BigInteger using lenient conversion.
      */
     public static BigInteger asBigInteger(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toBigInteger(n);
@@ -534,6 +576,7 @@ public final class NodeMapper {
      * Converts a node to BigDecimal using strict conversion.
      */
     public static BigDecimal toBigDecimal(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = toNumber(node, config);
         if (n == null) return null;
         return Numbers.toBigDecimal(n);
@@ -543,6 +586,7 @@ public final class NodeMapper {
      * Converts a node to BigDecimal using lenient conversion.
      */
     public static BigDecimal asBigDecimal(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Number n = asNumber(node, config);
         if (n == null) return null;
         return Numbers.toBigDecimal(n);
@@ -553,6 +597,7 @@ public final class NodeMapper {
      * The selected value codec must use Boolean as its raw type.
      */
     public static Boolean toBoolean(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Boolean) return (Boolean) node;
 
@@ -578,6 +623,7 @@ public final class NodeMapper {
      * Numeric values must be exactly 0 or 1; fractions and overflow are rejected.
      */
     public static Boolean asBoolean(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Boolean) return (Boolean) node;
         if (node instanceof String || node instanceof Character) {
@@ -623,9 +669,14 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static JsonObject toJsonObject(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof JsonObject) return (JsonObject) node;
-        if (node instanceof Map) return new JsonObject((Map<String, Object>) node);
+        if (node instanceof Map) {
+            JsonObject object = new JsonObject();
+            NodeWalker.forEachObject(node, object::put);
+            return object;
+        }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
@@ -633,7 +684,7 @@ public final class NodeMapper {
                 case NULL: return null;
                 case OBJECT: {
                     JsonObject jo = new JsonObject();
-                    ti.externalNode.forEachObject(node, jo::put);
+                    NodeWalker.forEachObject(node, jo::put);
                     return jo;
                 }
                 default: throw new NodeException("expected object node, but was " + Types.name(node));
@@ -643,7 +694,9 @@ public final class NodeMapper {
         if (ti.pojoInfo != null) {
             JsonObject jo = new JsonObject();
             for (PropertyInfo property : ti.pojoInfo.gettableProperties) {
-                jo.put(property.name, property.invokeGetter(node));
+                Object value = property.invokeGetter(node);
+                NodeKind.requireObnt(value);
+                jo.put(property.name, value);
             }
             return jo;
         }
@@ -665,9 +718,14 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static Map<String, Object> toMap(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Map) return (Map<String, Object>) node;
-        if (node instanceof JsonObject) return ((JsonObject) node).toMap();
+        if (node instanceof JsonObject) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            NodeWalker.forEachObject(node, map::put);
+            return map;
+        }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
@@ -675,7 +733,7 @@ public final class NodeMapper {
                 case NULL: return null;
                 case OBJECT: {
                     Map<String, Object> map = new LinkedHashMap<>();
-                    ti.externalNode.forEachObject(node, map::put);
+                    NodeWalker.forEachObject(node, map::put);
                     return map;
                 }
                 default: throw new NodeException("expected object node, but was " + Types.name(node));
@@ -685,7 +743,9 @@ public final class NodeMapper {
         if (ti.pojoInfo != null) {
             Map<String, Object> map = new LinkedHashMap<>();
             for (PropertyInfo property : ti.pojoInfo.gettableProperties) {
-                map.put(property.name, property.invokeGetter(node));
+                Object value = property.invokeGetter(node);
+                NodeKind.requireObnt(value);
+                map.put(property.name, value);
             }
             return map;
         }
@@ -707,6 +767,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> Map<String, T> toMap(Object node, Class<T> valueClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (valueClazz == null || valueClazz == Object.class) {
             return (Map<String, T>) toMap(node, config);
@@ -736,17 +797,22 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static JsonArray toJsonArray(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof JsonArray) return (JsonArray) node;
-        if (node instanceof List) return new JsonArray((List<Object>) node);
+        if (node instanceof List) {
+            JsonArray array = new JsonArray();
+            NodeWalker.forEachArray(node, (index, value) -> array.add(value));
+            return array;
+        }
         if (node instanceof Set) {
             JsonArray ja = new JsonArray();
-            ((Set<Object>) node).forEach(ja::add);
+            NodeWalker.forEachArray(node, (index, value) -> ja.add(value));
             return ja;
         }
         if (node.getClass().isArray()) {
             JsonArray ja = new JsonArray();
-            for (int i = 0, len = Array.getLength(node); i < len; i++) ja.add(Array.get(node, i));
+            NodeWalker.forEachArray(node, (index, value) -> ja.add(value));
             return ja;
         }
 
@@ -756,7 +822,7 @@ public final class NodeMapper {
                 case NULL: return null;
                 case ARRAY: {
                     JsonArray ja = new JsonArray();
-                    ti.externalNode.forEachArray(node, ja::add);
+                    NodeWalker.forEachArray(node, (index, value) -> ja.add(value));
                     return ja;
                 }
                 default: throw new NodeException("expected array node, but was " + Types.name(node));
@@ -776,15 +842,12 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static List<Object> toList(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof List) return (List<Object>) node;
-        if (node instanceof JsonArray) return ((JsonArray) node).toList();
-        if (node instanceof Set) {
-            return new ArrayList<>(((Set<Object>) node));
-        }
-        if (node.getClass().isArray()) {
+        if (node instanceof JsonArray || node instanceof Set || node.getClass().isArray()) {
             List<Object> list = new ArrayList<>();
-            for (int i = 0, len = Array.getLength(node); i < len; i++) list.add(Array.get(node, i));
+            NodeWalker.forEachArray(node, (index, value) -> list.add(value));
             return list;
         }
 
@@ -794,7 +857,7 @@ public final class NodeMapper {
                 case NULL: return null;
                 case ARRAY: {
                     List<Object> list = new ArrayList<>();
-                    ti.externalNode.forEachArray(node, list::add);
+                    NodeWalker.forEachArray(node, (index, value) -> list.add(value));
                     return list;
                 }
                 default: throw new NodeException("expected array node, but was " + Types.name(node));
@@ -814,6 +877,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> List<T> toList(Object node, Class<T> elementClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (elementClazz == null || elementClazz == Object.class) {
             return (List<T>) toList(node, config);
@@ -842,6 +906,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static Object[] toArray(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node.getClass().isArray()) {
             if (node.getClass().getComponentType().isPrimitive()) {
@@ -855,9 +920,11 @@ public final class NodeMapper {
                 return ((Object[]) node);
             }
         }
-        if (node instanceof List) return ((List<Object>) node).toArray();
-        if (node instanceof JsonArray) return ((JsonArray) node).toArray();
-        if (node instanceof Set) return ((Set<Object>) node).toArray();
+        if (node instanceof List || node instanceof JsonArray || node instanceof Set) {
+            List<Object> values = new ArrayList<>();
+            NodeWalker.forEachArray(node, (index, value) -> values.add(value));
+            return values.toArray();
+        }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
@@ -866,7 +933,7 @@ public final class NodeMapper {
                 case ARRAY: {
                     int len = ti.externalNode.sizeInArray(node);
                     Object[] arr = new Object[len];
-                    ti.externalNode.forEachArray(node, (i, e) -> arr[i] = e);
+                    NodeWalker.forEachArray(node, (i, e) -> arr[i] = e);
                     return arr;
                 }
                 default: throw new NodeException("expected array node, but was " + Types.name(node));
@@ -887,6 +954,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> T[] toArray(Object node, Class<T> componentClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (componentClazz == null || componentClazz == Object.class) {
             return (T[]) toArray(node, config);
@@ -920,15 +988,12 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static Set<Object> toSet(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (node instanceof Set) return (Set<Object>) node;
-        if (node instanceof List) {
-            return new LinkedHashSet<>(((List<Object>) node));
-        }
-        if (node instanceof JsonArray) return ((JsonArray) node).toSet();
-        if (node.getClass().isArray()) {
+        if (node instanceof List || node instanceof JsonArray || node.getClass().isArray()) {
             Set<Object> set = new LinkedHashSet<>();
-            for (int i = 0, len = Array.getLength(node); i < len; i++) set.add(Array.get(node, i));
+            NodeWalker.forEachArray(node, (index, value) -> set.add(value));
             return set;
         }
 
@@ -938,7 +1003,7 @@ public final class NodeMapper {
                 case NULL: return null;
                 case ARRAY: {
                     Set<Object> set = new LinkedHashSet<>();
-                    ti.externalNode.forEachArray(node, (i, e) -> set.add(e));
+                    NodeWalker.forEachArray(node, (i, e) -> set.add(e));
                     return set;
                 }
                 default: throw new NodeException("expected array node, but was " + Types.name(node));
@@ -958,6 +1023,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> Set<T> toSet(Object node, Class<T> elementClazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         if (elementClazz == null || elementClazz == Object.class) {
             return (Set<T>) toSet(node, config);
@@ -1072,6 +1138,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> T to(Object node, Class<T> clazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(clazz, "clazz");
         return (T) _adapt(node, clazz, false, config);
     }
@@ -1089,6 +1156,7 @@ public final class NodeMapper {
      */
     @SuppressWarnings("unchecked")
     public static <T> T as(Object node, Class<T> clazz, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(clazz, "clazz");
         return (T) _adapt(node, clazz, true, config);
     }
@@ -1109,6 +1177,7 @@ public final class NodeMapper {
      * Binding failures can carry a node path to the value that could not be converted.
      */
     public static Object convert(Object node, Type type, boolean deepCopy, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(type, "type");
         Asserts.notNull(config, "config");
         try {
@@ -1124,6 +1193,7 @@ public final class NodeMapper {
 
     /** Converts a buffered node using explicit member-level OneOf metadata. */
     public static Object convertOneOf(Object node, OneOfInfo info, NodeConfig config) {
+        NodeKind.requireObnt(node);
         if (node == null) return null;
         return _convertOneOf(node, info.clazz, info, false, PathSegment.Root.INSTANCE, config);
     }
@@ -1136,6 +1206,7 @@ public final class NodeMapper {
      * and structural nodes are returned without traversal or copying.
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         return toValueRaw(node, null, null, config);
     }
 
@@ -1150,6 +1221,7 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
@@ -1210,6 +1282,7 @@ public final class NodeMapper {
      * are converted through their configured value codecs.
      */
     public static Object convertToRaw(Object node, NodeConfig config) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(config, "config");
         return _convertToRaw(node, PathSegment.Root.INSTANCE, config);
     }
@@ -2391,6 +2464,7 @@ public final class NodeMapper {
 
     @SuppressWarnings("unchecked")
     private static Object _convertToRaw(Object node, PathSegment ps, NodeConfig config) {
+        NodeKind.requireObnt(node);
         try {
             if (node == null) return null;
 

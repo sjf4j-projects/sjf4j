@@ -84,6 +84,7 @@ public final class RuntimeValidator {
      * @throws SchemaException if a schema cannot be loaded or compiled
      */
     public ValidationResult validate(Object pojo) {
+        NodeKind.requireObnt(pojo);
         if (pojo == null) return ValidationResult.SUCCESS;
         Class<?> pojoClazz = pojo.getClass();
 

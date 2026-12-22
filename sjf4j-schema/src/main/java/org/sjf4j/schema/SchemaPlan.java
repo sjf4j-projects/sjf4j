@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeKind;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
 
@@ -54,6 +55,7 @@ public final class SchemaPlan {
      * as {@code required}.
      */
     public ValidationResult validate(Object node, boolean failFast, boolean strictFormat) {
+        NodeKind.requireObnt(node);
         if (booleanSchema) return _validateBoolean();
 
         ValidationContext ctx = new ValidationContext(failFast, strictFormat, false);
@@ -66,6 +68,7 @@ public final class SchemaPlan {
      * result. Reaching the error limit retains the collected errors and stops validation.
      */
     public ValidationResult validate(Object node, ValidationOptions options) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(options, "options");
         if (booleanSchema) return _validateBoolean();
         ValidationContext ctx = new ValidationContext(options, false);
@@ -87,6 +90,7 @@ public final class SchemaPlan {
 
     /** Returns whether the instance passes fail-fast validation with the selected format behavior. */
     public boolean isValid(Object node, boolean strictFormat) {
+        NodeKind.requireObnt(node);
         if (booleanSchema) return booleanValue;
         return evaluate(node, null, new ValidationContext(true, strictFormat, true));
     }
@@ -97,6 +101,7 @@ public final class SchemaPlan {
      * Returns false if an execution limit is exhausted.
      */
     public boolean isValid(Object node, ValidationOptions options) {
+        NodeKind.requireObnt(node);
         Asserts.notNull(options, "options");
         if (booleanSchema) return booleanValue;
         return evaluate(node, null, new ValidationContext(options, true));

@@ -67,6 +67,8 @@ public final class Patches {
      * means remove), use {@link #merge(Object, Object)}.</p>
      */
     public static void mergeIndexed(Object target, Object patch, boolean overwrite, boolean deepCopy) {
+        NodeKind.requireObnt(target);
+        NodeKind.requireObnt(patch);
         JsonType targetJt = JsonType.of(target);
         JsonType patchJt = JsonType.of(patch);
         if (targetJt.isNull() || patchJt.isNull()) return;
@@ -185,6 +187,8 @@ public final class Patches {
      * from {@link #mergeIndexed(Object, Object, boolean, boolean)}.</p>
      */
     public static Object merge(Object target, Object patch) {
+        NodeKind.requireObnt(target);
+        NodeKind.requireObnt(patch);
         JsonType patchJt = JsonType.of(patch);
         if (!patchJt.isObject()) {
             return patch;
@@ -257,6 +261,8 @@ public final class Patches {
      * removable or accept a different Java representation).</p>
      */
     public static JsonPatch diff(Object source, Object target, DiffStrategy strategy) {
+        NodeKind.requireObnt(source);
+        NodeKind.requireObnt(target);
         Objects.requireNonNull(strategy, "strategy");
         List<PatchOperation> operations = new ArrayList<>();
         _diff(operations, null, null, 0, source, target, strategy);
