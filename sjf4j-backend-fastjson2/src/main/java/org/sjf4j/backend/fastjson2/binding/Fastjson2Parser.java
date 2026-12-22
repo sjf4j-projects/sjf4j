@@ -5,6 +5,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.WireValue;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.util.Asserts;
 
@@ -18,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +27,7 @@ import java.util.Map;
 public final class Fastjson2Parser extends StreamingParser {
 
     private final JSONReader reader;
+    private final Object source;
     private JsonType peeked;
 
     /**
@@ -42,8 +45,13 @@ public final class Fastjson2Parser extends StreamingParser {
      * @param exactNumbers whether numbers should preserve their exact representation
      */
     public Fastjson2Parser(JSONReader reader, boolean exactNumbers) {
+        this(reader, exactNumbers, null);
+    }
+
+    Fastjson2Parser(JSONReader reader, boolean exactNumbers, Object source) {
         super(Backend.FASTJSON2, exactNumbers);
         this.reader = Asserts.notNull(reader, "reader");
+        this.source = source;
     }
 
     /**
@@ -69,6 +77,57 @@ public final class Fastjson2Parser extends StreamingParser {
      * <p>Objects are represented by insertion-ordered LinkedHashMap values
      * and arrays by ArrayList values. Nested containers are parsed by SJF4J.</p>
      */
+    @Override
+    public WireValue readWireValue() throws IOException {
+        if (!(source instanceof String) && !(source instanceof byte[])) {
+            throw new BindingException("WireValue reading requires an in-memory String or byte[] Fastjson2 source");
+        }
+
+        peek();
+        int start = reader.getOffset() - 1;
+        if (start < 0) {
+            throw new IOException("Fastjson2 did not report a usable WireValue start offset");
+        }
+
+        try {
+            reader.skipValue();
+        } finally {
+            peeked = null;
+        }
+
+        int length = source instanceof String ? ((String) source).length() : ((byte[]) source).length;
+        int cursor = reader.isEnd() ? length : reader.getOffset() - 1;
+        if (cursor < start || cursor > length) {
+            throw new IOException("Fastjson2 did not report a usable WireValue end offset");
+        }
+
+        int end = cursor;
+        while (end > start && isJsonWhitespace(sourceChar(end - 1))) end--;
+        if (end > start) {
+            char last = sourceChar(end - 1);
+            if (last == ',' || last == ']' || last == '}') end--;
+        }
+        while (end > start && isJsonWhitespace(sourceChar(end - 1))) end--;
+        if (end <= start) {
+            throw new IOException("Fastjson2 returned an empty WireValue slice");
+        }
+
+        if (source instanceof String) {
+            return new WireValue(((String) source).substring(start, end));
+        }
+        return new WireValue(Arrays.copyOfRange((byte[]) source, start, end));
+    }
+
+    private char sourceChar(int index) {
+        return source instanceof String
+                ? ((String) source).charAt(index)
+                : (char) (((byte[]) source)[index] & 0xFF);
+    }
+
+    private static boolean isJsonWhitespace(char ch) {
+        return ch == ' ' || ch == '\\n' || ch == '\\r' || ch == '\\t';
+    }
+
     @Override
     public Object readRaw() throws IOException {
         try {
