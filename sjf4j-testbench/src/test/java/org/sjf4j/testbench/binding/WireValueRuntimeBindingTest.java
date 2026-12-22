@@ -14,13 +14,14 @@ import org.sjf4j.exception.BindingException;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Verifies runtime binding delegates unsupported wire operations to the backend. */
+/** Verifies runtime WireValue binding follows each backend's native capabilities. */
 class WireValueRuntimeBindingTest {
 
     @Test
-    void unsupportedBackendsRejectWireValueReadsAndWrites() {
+    void nonSimpleBackendsRejectWireValueReads() {
         List<Binder<?, ?>> binders = List.of(
                 new Jackson2Binder(NodeConfig.DEFAULT),
                 new Jackson3Binder(NodeConfig.DEFAULT),
@@ -34,6 +35,33 @@ class WireValueRuntimeBindingTest {
             assertThrows(BindingException.class,
                     () -> binder.readNode("null", WireValue.class),
                     binder.getClass().getName() + " read");
+        }
+    }
+
+    @Test
+    void backendsWithNativeRawWritingSupportWireValueWrites() {
+        String wire = "{ \"number\":12345678901234567890, \"items\":[true,null] }";
+        List<Binder<?, ?>> binders = List.of(
+                new Jackson2Binder(NodeConfig.DEFAULT),
+                new Jackson3Binder(NodeConfig.DEFAULT),
+                new GsonBinder(NodeConfig.DEFAULT),
+                new Fastjson2Binder(NodeConfig.DEFAULT)
+        );
+
+        for (Binder<?, ?> binder : binders) {
+            assertEquals(wire, binder.writeNodeAsString(new WireValue(wire)),
+                    binder.getClass().getName() + " write");
+        }
+    }
+
+    @Test
+    void backendsWithoutNativeRawWritingRejectWireValueWrites() {
+        List<Binder<?, ?>> binders = List.of(
+                new JsonpBinder(NodeConfig.DEFAULT),
+                new SnakeBinder(NodeConfig.DEFAULT)
+        );
+
+        for (Binder<?, ?> binder : binders) {
             assertThrows(BindingException.class,
                     () -> binder.writeNodeAsString(new WireValue("null")),
                     binder.getClass().getName() + " write");
