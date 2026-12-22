@@ -51,6 +51,27 @@ class Jackson2ParserTest {
     }
 
     @Test
+    void readsWireValuesFromStringAndUtf8SourcesWithoutMaterializingNodes() throws Exception {
+        String value = "{ \"large\":9223372036854775808123,\"decimal\":1234567890.1234567890123456789,"
+                + "\"text\":\"雪😀\" }";
+        String json = "{\"extension\":" + value + ",\"tail\":[-0,1e+100]}";
+        Jackson2Binder binder = new Jackson2Binder();
+        for (boolean utf8 : new boolean[]{false, true}) {
+            try (Jackson2Parser parser = utf8
+                    ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    : binder.createParser(json)) {
+                assertTrue(parser.beginObject());
+                assertEquals("extension", parser.nextName());
+                assertEquals(value, parser.readWireValue().toString());
+                assertEquals("tail", parser.nextName());
+                assertEquals("[-0,1e+100]", parser.readWireValue().toString());
+                assertNull(parser.nextName());
+                parser.endDocument();
+            }
+        }
+    }
+
+    @Test
     void logicalArrayTraversalConsumesPendingScalarAndRawValues() throws Exception {
         try (Jackson2Parser reader = parser("[7,null,\"Ada\",{\"id\":2},[true,null]]")) {
             assertTrue(reader.beginArray());
