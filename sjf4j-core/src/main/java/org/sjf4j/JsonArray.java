@@ -3,7 +3,6 @@ package org.sjf4j;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeMapper;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.NodeStream;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
@@ -154,7 +153,6 @@ public class JsonArray extends JsonContainer {
      * Returns a mutable shallow element snapshot; element references are preserved.
      */
     public List<Object> toList() {
-        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new ArrayList<>() : new ArrayList<>(dynamicElements);
     }
 
@@ -169,7 +167,6 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as an Object array.
      */
     public Object[] toArray() {
-        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new Object[0] : dynamicElements.toArray();
     }
 
@@ -184,7 +181,6 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as a Set.
      */
     public Set<Object> toSet() {
-        NodeWalker.forEachArray(this, (index, value) -> {});
         return dynamicElements == null ? new LinkedHashSet<>() : new LinkedHashSet<>(dynamicElements);
     }
 
@@ -993,7 +989,6 @@ public class JsonArray extends JsonContainer {
      */
     public JsonArray copy() {
         if (getClass() == JsonArray.class) {
-            NodeWalker.forEachArray(this, (index, value) -> {});
             return dynamicElements == null ? new JsonArray() : new JsonArray(dynamicElements);
         }
         return NodeMapper.copy(this);
