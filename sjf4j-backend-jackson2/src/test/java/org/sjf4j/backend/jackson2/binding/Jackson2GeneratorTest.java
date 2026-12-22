@@ -1,5 +1,6 @@
 package org.sjf4j.backend.jackson2.binding;
 
+import java.nio.charset.StandardCharsets;
 import org.sjf4j.binding.WireValue;
 import com.fasterxml.jackson.core.JsonFactory;
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class Jackson2GeneratorTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Jackson2Generator rootGenerator = new Jackson2Binder(new JsonFactory()).createGenerator(root);
-        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]"));
+        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
         assertEquals("[1,{\"ok\":true}]", root.toString());
 

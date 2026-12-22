@@ -1,5 +1,6 @@
 package org.sjf4j.backend.jsonp.binding;
 
+import java.nio.charset.StandardCharsets;
 import org.sjf4j.binding.WireValue;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.CompiledName;
@@ -65,7 +66,7 @@ class JsonpGeneratorTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         JsonpGenerator rootGenerator = new JsonpBinder().createGenerator(root);
-        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]"));
+        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
         assertEquals("[1,{\"ok\":true}]", root.toString());
 

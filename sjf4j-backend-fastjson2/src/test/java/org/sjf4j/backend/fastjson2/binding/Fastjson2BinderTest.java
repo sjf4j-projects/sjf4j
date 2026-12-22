@@ -1,5 +1,6 @@
 package org.sjf4j.backend.fastjson2.binding;
 
+import java.nio.charset.StandardCharsets;
 import org.sjf4j.binding.WireValue;
 import org.sjf4j.JsonType;
 
@@ -589,7 +590,7 @@ class Fastjson2BinderTest {
     void writesRawJsonValuesAtRootAndNestedPositions() throws Exception {
         StringWriter root = new StringWriter();
         Fastjson2Generator rootGenerator = new Fastjson2Binder().createGenerator(root);
-        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]"));
+        rootGenerator.writeWireValue(new WireValue("[1,{\"ok\":true}]".getBytes(StandardCharsets.UTF_8)));
         rootGenerator.close();
         assertEquals("[1,{\"ok\":true}]", root.toString());
 
