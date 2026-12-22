@@ -144,7 +144,6 @@ final class SchemaMethodGenerator {
             out.line("@Override");
             out.beginBlock("public " + method.resultName + " " + method.method.getSimpleName()
                     + "(" + method.parameterDeclaration + ")");
-            if (!document) out.line("org.sjf4j.NodeKind.requireObnt(" + value + ");");
             if (ownsParser) {
                 out.line("org.sjf4j.util.Asserts.notNull(_input, \"input\");");
                 out.beginBlock("try (org.sjf4j.binding.StreamingParser parser = this." + inputBinder + ".createParser(_input))");
