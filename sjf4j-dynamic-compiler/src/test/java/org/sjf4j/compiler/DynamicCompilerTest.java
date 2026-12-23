@@ -246,8 +246,12 @@ class DynamicCompilerTest {
     void exportsDynamicJavaSources(@TempDir Path directory) throws Exception {
         String property = "sjf4j.compiler.sourceDir";
         String previous = System.getProperty(property);
+        Path sourceDir = previous == null || previous.trim().isEmpty()
+                ? directory : java.nio.file.Paths.get(previous);
         try {
-            System.setProperty(property, directory.toString());
+            if (previous == null || previous.trim().isEmpty()) {
+                System.setProperty(property, sourceDir.toString());
+            }
             TestValidator direct = compile("{\"type\":\"integer\"}");
             TestValidator fallback = compile(
                     "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
@@ -342,8 +346,8 @@ class DynamicCompilerTest {
 
             Class<?> implementation = validator.getClass();
             Class<?> declaration = implementation.getInterfaces()[0];
-            Path interfaceSource = directory.resolve(declaration.getName().replace('.', '/') + ".java");
-            Path implementationSource = directory.resolve(implementation.getName().replace('.', '/') + ".java");
+            Path interfaceSource = sourceDir.resolve(declaration.getName().replace('.', '/') + ".java");
+            Path implementationSource = sourceDir.resolve(implementation.getName().replace('.', '/') + ".java");
 
             String api = Files.readString(interfaceSource, StandardCharsets.UTF_8);
             String impl = Files.readString(implementationSource, StandardCharsets.UTF_8);
