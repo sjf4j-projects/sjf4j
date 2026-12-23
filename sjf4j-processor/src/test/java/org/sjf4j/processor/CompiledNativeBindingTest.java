@@ -61,7 +61,7 @@ class CompiledNativeBindingTest {
         assertEquals(!gson, nativeSource.contains(".nativeParser()"), nativeSource);
         if (!gson) assertTrue(nativeSource.contains("ValueCodec.UUID_CODEC"), nativeSource);
         boolean jackson = backend.startsWith("JACKSON");
-        assertEquals(jackson || gson ? 0 : 1,
+        assertEquals(gson ? 0 : 1,
                 nativeSource.split("\\.nativeGenerator\\(\\)", -1).length - 1, nativeSource);
         assertFalse(portableSource.contains(".nativeParser()"), portableSource);
         assertFalse(portableSource.contains(".nativeGenerator()"), portableSource);
@@ -69,8 +69,8 @@ class CompiledNativeBindingTest {
             String prefix = backend.equals("JACKSON2") ? "Jackson2" : "Jackson3";
             assertTrue(nativeSource.contains(prefix + "CompiledName"), nativeSource);
             assertTrue(nativeSource.contains(prefix + "CompiledString"), nativeSource);
-            assertTrue(nativeSource.contains("generator.beginObject();"), nativeSource);
-            assertTrue(nativeSource.contains("generator.writeEncodedString("), nativeSource);
+            assertTrue(nativeSource.contains("nativeGenerator.writeStartObject();"), nativeSource);
+            assertTrue(nativeSource.contains("nativeGenerator.writeString("), nativeSource);
             assertFalse(nativeSource.contains(".serializedName,"), nativeSource);
             assertTrue(portableSource.contains(prefix + "CompiledName"), portableSource);
         }
