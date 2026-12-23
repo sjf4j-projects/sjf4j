@@ -37,7 +37,7 @@ import java.util.Collections;
 /**
  * Resolves complete schema documents at annotation-processing time.
  * The snapshot retains each original document and its retrieval URI so generated
- * fallback plans can embed the complete schema graph without runtime resource lookup.
+ * fallback plans can load local resources by URI and retain non-local documents when needed.
  */
 final class SchemaResourceResolver {
 
