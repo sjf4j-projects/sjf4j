@@ -50,7 +50,47 @@ public final class DynamicBinders {
                     null)
     };
 
+    private static final ClassValue<Binder<?, ?>> VALIDATOR_BINDERS =
+            new ClassValue<Binder<?, ?>>() {
+                @Override
+                protected Binder<?, ?> computeValue(Class<?> validatorType) {
+                    DynamicBackend marker = findBackend(validatorType);
+                    if (marker == null) {
+                        throw new IllegalArgumentException("missing dynamic backend marker on "
+                                + validatorType.getName());
+                    }
+                    return get(marker.value());
+                }
+            };
+
     private DynamicBinders() {
+    }
+
+    /**
+     * Returns the shared binder associated with a generated validator class.
+     * The ClassValue keeps the association unload-safe across generated class loaders.
+     */
+    public static Binder<?, ?> get(Class<?> validatorType) {
+        if (validatorType == null) throw new NullPointerException("validatorType");
+        return VALIDATOR_BINDERS.get(validatorType);
+    }
+
+    private static DynamicBackend findBackend(Class<?> type) {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            DynamicBackend marker = findBackend(current.getInterfaces());
+            if (marker != null) return marker;
+        }
+        return null;
+    }
+
+    private static DynamicBackend findBackend(Class<?>[] interfaces) {
+        for (Class<?> type : interfaces) {
+            DynamicBackend marker = type.getAnnotation(DynamicBackend.class);
+            if (marker != null) return marker;
+            marker = findBackend(type.getInterfaces());
+            if (marker != null) return marker;
+        }
+        return null;
     }
 
     /**
