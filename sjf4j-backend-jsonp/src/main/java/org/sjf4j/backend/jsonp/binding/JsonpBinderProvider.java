@@ -29,8 +29,22 @@ public final class JsonpBinderProvider implements BinderProvider {
      */
     public static BinderProvider of(JsonProvider provider) {
         JsonProvider checkedProvider = Asserts.notNull(provider, "provider");
-        return BinderProvider.of(Format.JSON, 200,
-                config -> new JsonpBinder(checkedProvider, config));
+        return new BinderProvider() {
+            @Override
+            public Format format() {
+                return Format.JSON;
+            }
+
+            @Override
+            public int priority() {
+                return 200;
+            }
+
+            @Override
+            public Binder<?, ?> create(NodeConfig config) {
+                return new JsonpBinder(checkedProvider, config);
+            }
+        };
     }
 
     @Override
