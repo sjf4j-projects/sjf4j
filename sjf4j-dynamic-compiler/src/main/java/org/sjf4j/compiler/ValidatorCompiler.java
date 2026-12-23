@@ -2,17 +2,17 @@ package org.sjf4j.compiler;
 
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.Backend;
-import org.sjf4j.schema.SchemaDialect;
-import org.sjf4j.util.Asserts;
-import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.compiler.validator.DynamicBinders;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
+import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.schema.SchemaDialect;
+import org.sjf4j.util.Asserts;
 
+import java.io.StringWriter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.io.StringWriter;
 
 /** Compiles JSON Schemas into specialized validators in the running JVM. */
 final class ValidatorCompiler {
