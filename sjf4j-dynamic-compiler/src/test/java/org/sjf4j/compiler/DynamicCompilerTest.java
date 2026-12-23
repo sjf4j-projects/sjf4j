@@ -283,6 +283,23 @@ class DynamicCompilerTest {
                 assertFalse(source.contains("inputBinder"), source);
             }
 
+            Class<?> streamingApi = streaming.getClass().getInterfaces()[0];
+            String streamingDeclaration = new String(Files.readAllBytes(directory.resolve(
+                    streamingApi.getName().replace('.', '/') + ".java")), StandardCharsets.UTF_8);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.annotation.schema.CompiledValidator;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.annotation.schema.ValidJsonSchema;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.binding.StreamingParser;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.compiler.validator.DynamicStreamingValidator;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("@CompiledValidator("), streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("@ValidJsonSchema("), streamingDeclaration);
+            assertFalse(streamingDeclaration.contains("org.sjf4j.binding.StreamingParser parser"),
+                    streamingDeclaration);
+            assertFalse(streamingDeclaration.contains("@org.sjf4j.annotation.schema."), streamingDeclaration);
+
             String broken = "package fixture; public class Broken {";
             assertThrows(CompilationException.class, () -> JavaSourceCompiler.compile(
                     "fixture.Broken", broken, Collections.emptyMap()));
