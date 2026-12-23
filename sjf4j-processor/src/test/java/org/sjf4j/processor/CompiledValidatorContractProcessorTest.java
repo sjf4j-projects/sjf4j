@@ -559,8 +559,9 @@ class CompiledValidatorContractProcessorTest {
         assertTrue(generated.contains("// Original JSON Schema"), generated);
         assertTrue(generated.contains("// true"), generated);
         assertTrue(generated.contains("SchemaLoader.Local("), generated);
-        assertTrue(generated.contains("SchemaPlan.class.getClassLoader()"), generated);
+        assertTrue(generated.contains("Fallback.class.getClassLoader()"), generated);
         assertTrue(generated.contains("loader.load("), generated);
+        assertFalse(generated.contains("class PLAN"), generated);
         assertTrue(generated.contains("REGISTRY.index("), generated);
         assertFalse(generated.contains("StringBuilder schema0"), generated);
         assertFalse(generated.contains("getAnnotation("), generated);
