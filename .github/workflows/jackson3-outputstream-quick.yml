@@ -1,0 +1,46 @@
+name: Jackson3 OutputStream Quick
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    if: github.head_ref == 'benchmark/jackson3-3.2.4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :sjf4j-testbench:jmhJar
+      - name: Run paired Quick write benchmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/performance/jackson3-stream
+          lscpu > build/performance/jackson3-stream/runner.txt
+          java -version >> build/performance/jackson3-stream/runner.txt 2>&1
+          git rev-parse HEAD >> build/performance/jackson3-stream/runner.txt
+          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' | head -n 1)"
+          java -jar "$JAR" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark\.(write|streamWrite)$' \
+            -p backend=jackson3 -p implementation=runtime,compiled,native,blackbird \
+            -p model=users,clients -p shape=pojo,map -p sizeKb=1,10,100 -p seed=12345,324 \
+            -t 1 -f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc -foe true \
+            -rf json -rff build/performance/jackson3-stream/results.json \
+            2>&1 | tee build/performance/jackson3-stream/benchmark.log
+          python3 -c 'import json; rows=json.load(open("build/performance/jackson3-stream/results.json")); assert len(rows)==192, len(rows)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jackson3-outputstream-quick
+          path: build/performance/jackson3-stream/
