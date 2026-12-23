@@ -47,7 +47,7 @@ public class SchemaStreamingBenchmark {
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
     static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonProvider(new Jackson2BinderProvider())
+            .jsonBinder(Jackson2Binder::new)
             .exactNumbers(true)
             .build();
 
