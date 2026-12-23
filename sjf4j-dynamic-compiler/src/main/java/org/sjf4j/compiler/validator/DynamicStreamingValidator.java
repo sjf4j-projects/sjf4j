@@ -1,7 +1,6 @@
 package org.sjf4j.compiler.validator;
 
 import org.sjf4j.annotation.Input;
-import org.sjf4j.binding.Binder;
 import org.sjf4j.binding.StreamingParser;
 
 import java.io.InputStream;
@@ -19,13 +18,6 @@ import java.io.Reader;
  */
 public interface DynamicStreamingValidator {
 
-    /**
-     * Returns the shared binder selected by this generated validator's backend marker.
-     */
-    default Binder<?, ?> inputBinder() {
-        return DynamicBinders.get(getClass());
-    }
-
     default boolean isValid(@Input String json) { return isValid(json, false); }
     default boolean isValid(@Input byte[] json) { return isValid(json, false); }
     default boolean isValid(Reader reader) { return isValid(reader, false); }
@@ -38,14 +30,14 @@ public interface DynamicStreamingValidator {
 
     /** Returns whether the supplied serialized JSON string is valid. */
     default boolean isValid(@Input String json, boolean strictFormat) {
-        return DynamicStreamingIO.withParser(this, json,
+        return DynamicStreamingIO.withParser(this, json, false,
                 (binder, input) -> binder.createParser((String) input),
                 parser -> isValid(parser, strictFormat));
     }
 
     /** Returns whether the supplied serialized JSON bytes are valid. */
     default boolean isValid(@Input byte[] json, boolean strictFormat) {
-        return DynamicStreamingIO.withParser(this, json,
+        return DynamicStreamingIO.withParser(this, json, true,
                 (binder, input) -> binder.createParser((byte[]) input),
                 parser -> isValid(parser, strictFormat));
     }
@@ -76,7 +68,7 @@ public interface DynamicStreamingValidator {
 
     /** Validates the supplied serialized JSON string. */
     default void requireValid(@Input String json, boolean strictFormat) {
-        DynamicStreamingIO.withParser(this, json,
+        DynamicStreamingIO.withParser(this, json, true,
                 (binder, input) -> binder.createParser((String) input),
                 parser -> {
                     requireValid(parser, strictFormat);
@@ -96,7 +88,7 @@ public interface DynamicStreamingValidator {
 
     /** Validates the supplied serialized JSON reader. */
     default void requireValid(Reader reader, boolean strictFormat) {
-        DynamicStreamingIO.withParser(this, reader,
+        DynamicStreamingIO.withParser(this, reader, true,
                 (binder, input) -> binder.createParser((Reader) input),
                 parser -> {
                     requireValid(parser, strictFormat);
@@ -106,7 +98,7 @@ public interface DynamicStreamingValidator {
 
     /** Validates the supplied serialized JSON input stream. */
     default void requireValid(InputStream input, boolean strictFormat) {
-        DynamicStreamingIO.withParser(this, input,
+        DynamicStreamingIO.withParser(this, input, true,
                 (binder, value) -> binder.createParser((InputStream) value),
                 parser -> {
                     requireValid(parser, strictFormat);
