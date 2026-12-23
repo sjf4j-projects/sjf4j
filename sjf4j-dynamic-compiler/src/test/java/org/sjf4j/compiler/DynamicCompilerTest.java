@@ -343,6 +343,8 @@ class DynamicCompilerTest {
                     + "\"unevaluatedProperties\":false}";
             DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(
                     schema, "", SchemaDialect.DRAFT_2019_09, Backend.JACKSON2, true);
+            assertTrue(validator.isValid("{\\"a\\":1}", false));
+            assertFalse(validator.isValid("{\\"c\\":1}", false));
 
             Class<?> implementation = validator.getClass();
             Class<?> declaration = implementation.getInterfaces()[0];
