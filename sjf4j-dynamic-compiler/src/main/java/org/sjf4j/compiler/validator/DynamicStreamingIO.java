@@ -17,6 +17,8 @@ final class DynamicStreamingIO {
         Asserts.notNull(input, "input");
         try (StreamingParser parser = factory.create(validator.inputBinder(), input)) {
             return action.apply(parser);
+        } catch (UnsupportedOperationException failure) {
+            throw failure;
         } catch (NodeException failure) {
             throw failure;
         } catch (Exception failure) {
