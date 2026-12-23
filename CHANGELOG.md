@@ -8,11 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Added `WireValue` for pre-serialized values in Runtime and Compiled binding, with backend-dependent streaming read and write support without OBNT materialization.
-
-
-## [1.5.5] - 2026.12.19
 
 ### Added
 - Added streaming JSONPath and JSON Pointer navigation to `@CompiledNavigator`, with typed Get/Find results, early termination, and opt-in subtree materialization for unsupported selectors.
@@ -21,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expanded support for `Optional`, `OptionalInt`, `OptionalLong`, and `OptionalDouble` across Runtime and Compiled APIs.
 - Added bounded Myers array diff, target-independent `JsonPatch.validate()`, and custom operation validation.
 - Added configuration-aware OBNT equality and hashing to `ExternalNode`, and non-recursive ValueRaw access for codec-aware structural processing.
+- Added `WireValue` for pre-serialized values in Runtime and Compiled binding, with backend-dependent streaming read and write support without OBNT materialization.
+
 
 ### Changed
 - Unified Runtime and Compiled JSON Schema planning, reference resolution, and validation semantics; optimized generated predicates, evaluated coverage, and streaming traversal.
