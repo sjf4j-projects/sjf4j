@@ -114,8 +114,10 @@ A serialized-input overload with the same method name, return type and
 trailing parameter types delegates to it after creating a parser if it has no
 Schema binding of its own. An overload with a method, parameter or input-type
 binding continues to validate against its own Schema. Runtime-compiled
-`DynamicStreamingValidator` instances generate one parser implementation per
-requested operation, with adapters for all four serialized input types.
+`DynamicStreamingValidator` instances generate only the requested
+`StreamingParser` operation. The four serialized-input overloads are shared default
+adapters on `DynamicStreamingValidator`; backend binders are shared across independently
+compiled validators.
 
 The parser overload consumes one complete document and verifies its end.
 It does not close the supplied parser: parser ownership remains with the

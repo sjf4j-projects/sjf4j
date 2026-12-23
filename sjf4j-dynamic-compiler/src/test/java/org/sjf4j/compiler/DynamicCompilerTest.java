@@ -275,8 +275,10 @@ class DynamicCompilerTest {
                 String operation = validator == streaming ? "isValid" : "requireValid";
                 assertEquals(1, Arrays.stream(source.split("\n"))
                         .filter(line -> line.contains("parser.beginDocument();")).count(), source);
-                assertEquals(4, Arrays.stream(source.split("\n"))
+                assertEquals(0, Arrays.stream(source.split("\n"))
                         .filter(line -> line.contains("this." + operation + "(parser, _strictFormat)")).count(), source);
+                assertFalse(source.contains("createParser("), source);
+                assertFalse(source.contains("inputBinder"), source);
             }
 
             String broken = "package fixture; public class Broken {";
