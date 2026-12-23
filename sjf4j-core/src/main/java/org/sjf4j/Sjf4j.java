@@ -1,7 +1,6 @@
 package org.sjf4j;
 
 
-import org.sjf4j.binding.BinderProvider;
 import org.sjf4j.binding.BinderFactory;
 import org.sjf4j.binding.Format;
 import org.sjf4j.binding.PropertiesBinder;
@@ -42,8 +41,8 @@ public final class Sjf4j {
     private static final Sjf4j GLOBAL = new Builder().build();
 
     private final NodeConfig nodeConfig;
-    private final BinderProvider jsonProvider;
-    private final BinderProvider yamlProvider;
+    private final Function<NodeConfig, ? extends Binder<?, ?>> jsonBinderFactory;
+    private final Function<NodeConfig, ? extends Binder<?, ?>> yamlBinderFactory;
 
     private final Binder<?, ?> jsonBinder;
     private final Binder<?, ?> yamlBinder;
@@ -60,13 +59,13 @@ public final class Sjf4j {
         this.nodeConfig = new NodeConfig(builder.valueFormats, builder.includeNulls, builder.exactNumbers,
                 builder.allowUnknownProperties, builder.allowNullProperties);
 
-        this.jsonProvider = builder.jsonProvider == null
-                ? BinderFactory.jsonProvider() : builder.jsonProvider;
-        this.jsonBinder = jsonProvider.create(this.nodeConfig);
+        this.jsonBinderFactory = builder.jsonBinderFactory == null
+                ? config -> BinderFactory.provider(Format.JSON).create(config) : builder.jsonBinderFactory;
+        this.jsonBinder = jsonBinderFactory.apply(this.nodeConfig);
 
-        this.yamlProvider = builder.yamlProvider == null
-                ? BinderFactory.yamlProvider() : builder.yamlProvider;
-        this.yamlBinder = yamlProvider.create(this.nodeConfig);
+        this.yamlBinderFactory = builder.yamlBinderFactory == null
+                ? config -> BinderFactory.provider(Format.YAML).create(config) : builder.yamlBinderFactory;
+        this.yamlBinder = yamlBinderFactory.apply(this.nodeConfig);
 
         this.propertiesBinder = builder.propertiesBinder == null
                 ? new SimplePropertiesBinder() : builder.propertiesBinder;
@@ -107,26 +106,12 @@ public final class Sjf4j {
     }
 
     /**
-     * Returns the JSON binder provider used by this runtime.
-     */
-    public BinderProvider jsonProvider() {
-        return jsonProvider;
-    }
-
-    /**
      * Returns the JSON binder used by this runtime.
      */
     public Binder<?, ?> jsonBinder() {
         return jsonBinder;
     }
 
-
-    /**
-     * Returns the YAML binder provider used by this runtime.
-     */
-    public BinderProvider yamlProvider() {
-        return yamlProvider;
-    }
 
     /**
      * Returns the YAML binder used by this runtime.
@@ -478,13 +463,13 @@ public final class Sjf4j {
      */
 
     /**
-     * Configures binder providers and runtime value-format settings for a new
+     * Configures binder factories and runtime value-format settings for a new
      * {@link Sjf4j} instance. Calling {@link #build()} does not modify the
      * shared {@link Sjf4j#global()} instance.
      */
     public static final class Builder {
-        private BinderProvider jsonProvider;
-        private BinderProvider yamlProvider;
+        private Function<NodeConfig, ? extends Binder<?, ?>> jsonBinderFactory;
+        private Function<NodeConfig, ? extends Binder<?, ?>> yamlBinderFactory;
         private PropertiesBinder propertiesBinder;
 
         private final Map<Class<?>, String> valueFormats = new LinkedHashMap<>();
@@ -494,42 +479,26 @@ public final class Sjf4j {
         private boolean allowNullProperties = true;
 
         /**
-         * Creates a builder with framework-default binder providers and runtime settings.
+         * Creates a builder with framework-default binder factories and runtime settings.
          */
         public Builder() {}
 
         /**
          * Creates a builder initialized from an existing runtime instance.
          * <p>
-         * This copies binder providers and the current {@link NodeConfig}
+         * This copies binder factories and the current {@link NodeConfig}
          * settings so callers can derive a slightly adjusted runtime.
          */
         public Builder(Sjf4j sjf4j) {
             Asserts.notNull(sjf4j, "sjf4j");
-            this.jsonProvider = sjf4j.jsonProvider;
-            this.yamlProvider = sjf4j.yamlProvider;
+            this.jsonBinderFactory = sjf4j.jsonBinderFactory;
+            this.yamlBinderFactory = sjf4j.yamlBinderFactory;
             this.propertiesBinder = sjf4j.propertiesBinder;
             sjf4j.nodeConfig.copyValueFormatsTo(this.valueFormats);
             this.includeNulls = sjf4j.nodeConfig.includeNulls;
             this.exactNumbers = sjf4j.nodeConfig.exactNumbers;
             this.allowUnknownProperties = sjf4j.nodeConfig.allowUnknownProperties;
             this.allowNullProperties = sjf4j.nodeConfig.allowNullProperties;
-        }
-
-        /**
-         * Overrides the provider used to create the runtime JSON binder.
-         * <p>
-         * This controls which JSON backend implementation the instance uses, such as
-         * Jackson, Gson, Fastjson2, or a custom binder.
-         */
-        public Builder jsonProvider(BinderProvider provider) {
-            Asserts.notNull(provider, "provider");
-            if (!Format.JSON.equals(provider.format())) {
-                throw new IllegalArgumentException(
-                        "expected JSON binder provider, but format was '" + provider.format() + "'");
-            }
-            this.jsonProvider = provider;
-            return this;
         }
 
         /**
@@ -541,20 +510,17 @@ public final class Sjf4j {
          */
         public Builder jsonBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
             Asserts.notNull(factory, "factory");
-            this.jsonProvider = BinderProvider.of(Format.JSON, 0, factory);
+            this.jsonBinderFactory = factory;
             return this;
         }
 
         /**
-         * Overrides the provider used to create the runtime YAML binder.
+         * Overrides the factory used to create this runtime's YAML binder.
+         * The supplied factory receives this runtime's immutable {@link NodeConfig}.
          */
-        public Builder yamlProvider(BinderProvider provider) {
-            Asserts.notNull(provider, "provider");
-            if (!Format.YAML.equals(provider.format())) {
-                throw new IllegalArgumentException(
-                        "expected YAML binder provider, but format was '" + provider.format() + "'");
-            }
-            this.yamlProvider = provider;
+        public Builder yamlBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
+            Asserts.notNull(factory, "factory");
+            this.yamlBinderFactory = factory;
             return this;
         }
 
