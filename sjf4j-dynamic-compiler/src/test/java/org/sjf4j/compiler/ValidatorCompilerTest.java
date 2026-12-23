@@ -60,7 +60,10 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(new StringReader(invalid)));
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         Class<?> declaration = validator.getClass().getInterfaces()[0];
-        assertEquals(5, declaration.getDeclaredMethods().length);
+        assertEquals(2, declaration.getDeclaredMethods().length);
+        assertEquals(1, java.util.Arrays.stream(declaration.getDeclaredMethods())
+                .filter(method -> java.lang.reflect.Modifier.isAbstract(method.getModifiers()))
+                .count());
         assertNotNull(declaration.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
                 .getAnnotation(ValidJsonSchema.class));
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
@@ -84,6 +87,16 @@ class ValidatorCompilerTest {
         assertThrows(ValidationException.class,
                 () -> validator.requireValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         assertThrows(UnsupportedOperationException.class, () -> validator.isValid(valid));
+    }
+
+    @Test
+    void streamingValidatorsShareBackendBindersAcrossClassLoaders() {
+        DynamicStreamingValidator first = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
+        DynamicStreamingValidator second = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
+
+        assertNotSame(first.getClass().getClassLoader(), second.getClass().getClassLoader());
+        assertSame(first.inputBinder(), second.inputBinder());
+        assertSame(NodeConfig.EXACT_NUMBERS, first.inputBinder().config());
     }
 
     @Test
