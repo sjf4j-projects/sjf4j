@@ -3,8 +3,6 @@ package org.sjf4j.testbench;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.annotation.node.NodeProperty;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 
 import java.util.Map;
@@ -14,12 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 public class RecordTest {
 
-    private static final BinderProvider SIMPLE_JSON =
-            BinderProvider.of(Format.JSON, 0, SimpleJsonBinder::new);
-
-    @Test
+@Test
     public void recordComponentAliasIsReadAndWrittenUsingPrimaryName() {
-        Sjf4j sjf4j = Sjf4j.builder().jsonProvider(SIMPLE_JSON).build();
+        Sjf4j sjf4j = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
 
         Person person = sjf4j.fromJson("{\"legacyName\":\"han\",\"age\":7}", Person.class);
 
@@ -35,7 +30,7 @@ public class RecordTest {
     // Direct source: creators/CreatorNullPrimitivesTest#testRecordAbsentPrimitivesShouldDefault.
     @Test
     public void creatorRecordAbsentPrimitivesUseJavaDefaults() {
-        Sjf4j sjf4j = Sjf4j.builder().jsonProvider(SIMPLE_JSON).build();
+        Sjf4j sjf4j = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
         PrimitiveRecord record = sjf4j.fromJson("{\"second\":42,\"enabled\":true}", PrimitiveRecord.class);
         assertEquals(0, record.first());
         assertEquals(42, record.second());

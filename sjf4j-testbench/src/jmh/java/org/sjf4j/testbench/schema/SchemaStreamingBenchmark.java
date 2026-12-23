@@ -8,11 +8,11 @@ import com.networknt.schema.SpecificationVersion;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.Sjf4j;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
-import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
 import org.sjf4j.compiler.DynamicCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.schema.JsonSchema;
@@ -47,7 +47,7 @@ public class SchemaStreamingBenchmark {
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
     static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonProvider(new Jackson2BinderProvider())
+            .jsonBinderFactory(Jackson2Binder::new)
             .exactNumbers(true)
             .build();
 

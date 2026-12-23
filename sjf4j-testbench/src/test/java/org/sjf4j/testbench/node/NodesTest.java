@@ -5,8 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.Nodes;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 
 import java.time.LocalDate;
@@ -19,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 public class NodesTest {
 
     private final Sjf4j sjf4j = Sjf4j.builder()
-            .jsonProvider(BinderProvider.of(Format.JSON, 0, SimpleJsonBinder::new))
+            .jsonBinderFactory(SimpleJsonBinder::new)
             .build();
 
     record PlainRecord(String msg, LocalDate date) {}

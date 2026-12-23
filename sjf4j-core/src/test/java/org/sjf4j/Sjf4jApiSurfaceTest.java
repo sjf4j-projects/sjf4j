@@ -2,8 +2,6 @@ package org.sjf4j;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.exception.BindingException;
 
@@ -32,7 +30,7 @@ class Sjf4jApiSurfaceTest {
     @BeforeEach
     void setUp() {
         sjf4j = Sjf4j.builder()
-                .jsonProvider(BinderProvider.of(Format.JSON, 0, SimpleJsonBinder::new))
+                .jsonBinderFactory(SimpleJsonBinder::new)
                 .build();
     }
 
@@ -43,7 +41,7 @@ class Sjf4jApiSurfaceTest {
 
     @Test
     void coversJsonYamlNodeAndPropertiesOperations() {
-        assertEquals(Format.JSON, sjf4j.jsonProvider().format());
+        assertInstanceOf(SimpleJsonBinder.class, sjf4j.jsonBinder());
         String json = "{\"name\":\"Alice\",\"age\":30,\"tags\":[\"x\",\"y\"]}";
         JsonObject fromString = sjf4j.fromJson(json, JsonObject.class);
         JsonObject fromReader = sjf4j.fromJson(new StringReader(json), JsonObject.class);

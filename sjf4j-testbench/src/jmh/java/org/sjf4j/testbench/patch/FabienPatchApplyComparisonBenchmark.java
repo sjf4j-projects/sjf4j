@@ -6,8 +6,6 @@ import org.openjdk.jmh.annotations.*;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.path.JsonPointer;
@@ -26,7 +24,7 @@ public class FabienPatchApplyComparisonBenchmark {
 
     private static final ObjectMapper JACKSON = new ObjectMapper();
     private static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonProvider(BinderProvider.of(Format.JSON, 0, Jackson2Binder::new)).build();
+            .jsonBinderFactory(Jackson2Binder::new).build();
     private Object source;
     private JsonNode nativeSource;
     private JsonPatch forward, roundTrip, nativeForward, nativeRoundTrip;

@@ -12,8 +12,6 @@ import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
 import org.sjf4j.backend.jsonp.binding.JsonpBinder;
 import org.sjf4j.binding.Binder;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.PatchException;
@@ -42,7 +40,7 @@ class PatchBackendContractTest {
 
     private static Arguments backend(String name, Function<NodeConfig, ? extends Binder<?, ?>> factory) {
         Sjf4j sjf4j = Sjf4j.builder()
-                .jsonProvider(BinderProvider.of(Format.JSON, 0, factory))
+                .jsonBinderFactory(factory)
                 .includeNulls(true)
                 .build();
         return Arguments.of(name, sjf4j);
