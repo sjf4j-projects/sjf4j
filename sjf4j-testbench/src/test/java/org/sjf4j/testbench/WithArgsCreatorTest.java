@@ -26,7 +26,7 @@ public class WithArgsCreatorTest {
     private Sjf4j sjf4j = Sjf4j.global();
 
     private void useSimpleJson() {
-        sjf4j = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
+        sjf4j = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
     }
 
     private void useJackson2() {
