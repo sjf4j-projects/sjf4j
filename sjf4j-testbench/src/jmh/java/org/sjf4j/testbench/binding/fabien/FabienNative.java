@@ -197,6 +197,11 @@ final class FabienNative {
         }
     }
 
+    static FabienBindings.StreamWriter jackson3StreamWriter(String implementation) {
+        JsonMapper mapper = "blackbird".equals(implementation) ? JACKSON3_BLACKBIRD : JACKSON3;
+        return (node, output) -> mapper.writeValue(output, node);
+    }
+
     private static IllegalArgumentException unsupported(String backend, String implementation,
                                                         String shape) {
         return new IllegalArgumentException("Unsupported Fabien binding combination: backend="
