@@ -20,7 +20,7 @@ class Jackson3BinderProviderTest {
         JsonFactory factory = JsonFactory.builder()
                 .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS)
                 .build();
-        BinderProvider provider = Jackson3BinderProvider.of(factory);
+        BinderProvider provider = new Jackson3BinderProvider(factory);
 
         Jackson3Binder binder = assertInstanceOf(Jackson3Binder.class,
                 provider.create(NodeConfig.DEFAULT));
@@ -30,7 +30,7 @@ class Jackson3BinderProviderTest {
 
     @Test
     void rejectsNullFactory() {
-        assertThrows(NullPointerException.class, () -> Jackson3BinderProvider.of(null));
+        assertThrows(NullPointerException.class, () -> new Jackson3BinderProvider(null));
     }
 
     @Test
