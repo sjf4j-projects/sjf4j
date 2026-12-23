@@ -133,6 +133,15 @@ class DynamicCompilerTest {
         for (int i = 0; i < 70000; i++) schema.append('a');
         schema.append("\"}");
         assertTrue(compile(schema.toString()).isValid(1));
+
+        StringBuilder fallbackSchema = new StringBuilder(
+                "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                        + "\"unevaluatedProperties\":false,\"description\":\"");
+        for (int i = 0; i < 70000; i++) fallbackSchema.append('b');
+        fallbackSchema.append("\"}");
+        DynamicValidator fallback = DynamicCompiler.compileValidator(
+                fallbackSchema.toString(), "", SchemaDialect.DRAFT_2020_12, true);
+        assertTrue(fallback.isValid(Collections.singletonMap("a", 1)));
     }
 
     @Test
