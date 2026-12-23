@@ -2,6 +2,7 @@ package org.sjf4j;
 
 
 import org.sjf4j.binding.BinderFactory;
+import org.sjf4j.binding.BinderProvider;
 import org.sjf4j.binding.Format;
 import org.sjf4j.binding.PropertiesBinder;
 import org.sjf4j.binding.Binder;
@@ -41,8 +42,8 @@ public final class Sjf4j {
     private static final Sjf4j GLOBAL = new Builder().build();
 
     private final NodeConfig nodeConfig;
-    private final Function<NodeConfig, ? extends Binder<?, ?>> jsonBinderFactory;
-    private final Function<NodeConfig, ? extends Binder<?, ?>> yamlBinderFactory;
+    private final BinderProvider jsonProvider;
+    private final BinderProvider yamlProvider;
 
     private final Binder<?, ?> jsonBinder;
     private final Binder<?, ?> yamlBinder;
@@ -59,13 +60,13 @@ public final class Sjf4j {
         this.nodeConfig = new NodeConfig(builder.valueFormats, builder.includeNulls, builder.exactNumbers,
                 builder.allowUnknownProperties, builder.allowNullProperties);
 
-        this.jsonBinderFactory = builder.jsonBinderFactory == null
-                ? config -> BinderFactory.provider(Format.JSON).create(config) : builder.jsonBinderFactory;
-        this.jsonBinder = jsonBinderFactory.apply(this.nodeConfig);
+        this.jsonProvider = builder.jsonProvider == null
+                ? BinderFactory.jsonProvider() : builder.jsonProvider;
+        this.jsonBinder = jsonProvider.create(this.nodeConfig);
 
-        this.yamlBinderFactory = builder.yamlBinderFactory == null
-                ? config -> BinderFactory.provider(Format.YAML).create(config) : builder.yamlBinderFactory;
-        this.yamlBinder = yamlBinderFactory.apply(this.nodeConfig);
+        this.yamlProvider = builder.yamlProvider == null
+                ? BinderFactory.yamlProvider() : builder.yamlProvider;
+        this.yamlBinder = yamlProvider.create(this.nodeConfig);
 
         this.propertiesBinder = builder.propertiesBinder == null
                 ? new SimplePropertiesBinder() : builder.propertiesBinder;
@@ -468,8 +469,8 @@ public final class Sjf4j {
      * shared {@link Sjf4j#global()} instance.
      */
     public static final class Builder {
-        private Function<NodeConfig, ? extends Binder<?, ?>> jsonBinderFactory;
-        private Function<NodeConfig, ? extends Binder<?, ?>> yamlBinderFactory;
+        private BinderProvider jsonProvider;
+        private BinderProvider yamlProvider;
         private PropertiesBinder propertiesBinder;
 
         private final Map<Class<?>, String> valueFormats = new LinkedHashMap<>();
@@ -491,8 +492,8 @@ public final class Sjf4j {
          */
         public Builder(Sjf4j sjf4j) {
             Asserts.notNull(sjf4j, "sjf4j");
-            this.jsonBinderFactory = sjf4j.jsonBinderFactory;
-            this.yamlBinderFactory = sjf4j.yamlBinderFactory;
+            this.jsonProvider = sjf4j.jsonProvider;
+            this.yamlProvider = sjf4j.yamlProvider;
             this.propertiesBinder = sjf4j.propertiesBinder;
             sjf4j.nodeConfig.copyValueFormatsTo(this.valueFormats);
             this.includeNulls = sjf4j.nodeConfig.includeNulls;
@@ -510,7 +511,7 @@ public final class Sjf4j {
          */
         public Builder jsonBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
             Asserts.notNull(factory, "factory");
-            this.jsonBinderFactory = factory;
+            this.jsonProvider = BinderProvider.of(Format.JSON, 0, factory);
             return this;
         }
 
@@ -520,7 +521,7 @@ public final class Sjf4j {
          */
         public Builder yamlBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
             Asserts.notNull(factory, "factory");
-            this.yamlBinderFactory = factory;
+            this.yamlProvider = BinderProvider.of(Format.YAML, 0, factory);
             return this;
         }
 
