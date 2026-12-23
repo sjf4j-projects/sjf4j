@@ -94,9 +94,9 @@ class ValidatorCompilerTest {
         DynamicStreamingValidator second = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
 
         assertNotSame(first.getClass().getClassLoader(), second.getClass().getClassLoader());
-        assertSame(((DynamicStreamingValidator.Checking) first).inputBinder(),
-                ((DynamicStreamingValidator.Checking) second).inputBinder());
-        assertSame(NodeConfig.EXACT_NUMBERS, ((DynamicStreamingValidator.Checking) first).inputBinder().config());
+        assertSame(((DynamicStreamingValidator.IsValid) first).inputBinder(),
+                ((DynamicStreamingValidator.IsValid) second).inputBinder());
+        assertSame(NodeConfig.EXACT_NUMBERS, ((DynamicStreamingValidator.IsValid) first).inputBinder().config());
     }
 
     @Test
