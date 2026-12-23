@@ -9,6 +9,7 @@ import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.binding.simple.SimpleYamlBinder;
 
 import java.time.Instant;
 import java.util.List;
@@ -42,7 +43,7 @@ public class Sjf4jTest {
         assertEquals(0.1d, ordinary.fromJson("0.1", Number.class));
     }
 
-@Test
+    @Test
     void testExplicitJsonBinderCreatesIsolatedRuntime() {
         Sjf4j first = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
         Sjf4j second = Sjf4j.builder().build();
@@ -67,6 +68,19 @@ public class Sjf4jTest {
         assertInstanceOf(SimpleJsonBinder.class, copy.jsonBinder());
         assertEquals(new java.math.BigDecimal("0.123456789123456789"),
                 copy.fromJson("0.123456789123456789", Number.class));
+    }
+
+    @Test
+    void testYamlBinderFactoryCanSelectSimpleBinder() {
+        Sjf4j runtime = Sjf4j.builder()
+                .yamlBinder(SimpleYamlBinder::new)
+                .build();
+
+        assertInstanceOf(SimpleYamlBinder.class, runtime.yamlBinder());
+        assertThrows(BindingException.class, () -> runtime.fromYaml("name: Alice"));
+        
+        Sjf4j copy = Sjf4j.builder(runtime).build();
+        assertInstanceOf(SimpleYamlBinder.class, copy.yamlBinder());
     }
 
 
