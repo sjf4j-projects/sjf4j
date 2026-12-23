@@ -252,7 +252,9 @@ class DynamicCompilerTest {
                 Path generated = directory.resolve(implementation.getName().replace('.', '/') + ".java");
                 String original = new String(Files.readAllBytes(input), StandardCharsets.UTF_8);
                 String output = new String(Files.readAllBytes(generated), StandardCharsets.UTF_8);
-                assertTrue(original.contains("@org.sjf4j.annotation.schema.CompiledValidator"));
+                assertTrue(original.contains("import org.sjf4j.annotation.schema.CompiledValidator;"), original);
+                assertTrue(original.contains("@CompiledValidator("), original);
+                assertFalse(original.contains("@org.sjf4j.annotation.schema.CompiledValidator"), original);
                 assertTrue(output.contains("boolean isValid("));
                 assertFalse(output.contains("void requireValid("));
                 assertEquals(validator == fallback,
