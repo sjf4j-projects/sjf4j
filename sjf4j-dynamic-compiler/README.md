@@ -105,6 +105,18 @@ Java sources, as UTF-8 files under their package directories:
 -Dsjf4j.compiler.sourceDir=build/generated/dynamic
 ```
 
+To print a representative streaming validator interface and implementation
+while running the focused test:
+
+```bash
+./gradlew :sjf4j-dynamic-compiler:test \
+  --tests '*DynamicCompilerTest.printsGeneratedStreamingValidatorSources' \
+  -Dsjf4j.compiler.sourceDir=build/generated/dynamic
+```
+
+The test uses a temporary directory when the property is absent. When the
+property is supplied, it exports and reads the sources from that directory.
+
 For a programmatic JMH launch with forks, pass it to the forked JVMs:
 
 ```java
