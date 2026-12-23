@@ -23,8 +23,7 @@ public final class SnakeBinderProvider implements BinderProvider {
 
     /** Creates a discoverable SnakeYAML provider. */
     public SnakeBinderProvider() {
-        this.loaderOptions = null;
-        this.dumperOptions = null;
+        this(new LoaderOptions(), new DumperOptions());
     }
 
     /**
@@ -54,8 +53,6 @@ public final class SnakeBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return loaderOptions == null
-                ? new SnakeBinder(config)
-                : new SnakeBinder(loaderOptions, dumperOptions, config);
+        return new SnakeBinder(loaderOptions, dumperOptions, config);
     }
 }

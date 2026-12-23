@@ -134,6 +134,8 @@ public final class NodeMapper {
             return (T) set;
         }
 
+        if (rawClazz == WireValue.class) return node;
+
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
         if (ti.valueSet != null) {
             return (T) ti.valueSet.defaultInfo.valueCopy(node);
@@ -178,7 +180,6 @@ public final class NodeMapper {
             return copied == content ? node : (T) Optional.ofNullable(copied);
         }
 
-        if (node instanceof WireValue) return node;
         return node;
     }
 

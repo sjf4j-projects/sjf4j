@@ -25,8 +25,7 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     /** Creates a discoverable provider with default Fastjson2 contexts. */
     public Fastjson2BinderProvider() {
-        this.readerContext = null;
-        this.writerContext = null;
+        this(JSONFactory.createReadContext(), JSONFactory.createWriteContext());
     }
 
     /**
@@ -56,8 +55,6 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return readerContext == null
-                ? new Fastjson2Binder(config)
-                : new Fastjson2Binder(readerContext, writerContext, config);
+        return new Fastjson2Binder(readerContext, writerContext, config);
     }
 }

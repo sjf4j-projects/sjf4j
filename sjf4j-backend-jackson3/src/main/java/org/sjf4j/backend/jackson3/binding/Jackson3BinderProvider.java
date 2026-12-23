@@ -21,7 +21,7 @@ public final class Jackson3BinderProvider implements BinderProvider {
 
     /** Creates a discoverable provider with a default Jackson 3 factory. */
     public Jackson3BinderProvider() {
-        this.factory = null;
+        this(new JsonFactory());
     }
 
     /**
@@ -49,7 +49,7 @@ public final class Jackson3BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return factory == null ? new Jackson3Binder(config) : new Jackson3Binder(factory, config);
+        return new Jackson3Binder(factory, config);
     }
 
 }

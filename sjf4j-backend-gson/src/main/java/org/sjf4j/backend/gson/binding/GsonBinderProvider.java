@@ -21,7 +21,7 @@ public final class GsonBinderProvider implements BinderProvider {
 
     /** Creates a discoverable provider with default Gson settings. */
     public GsonBinderProvider() {
-        this.gson = null;
+        this(new Gson());
     }
 
     /**
@@ -49,6 +49,6 @@ public final class GsonBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return gson == null ? new GsonBinder(config) : new GsonBinder(gson, config);
+        return new GsonBinder(gson, config);
     }
 }
