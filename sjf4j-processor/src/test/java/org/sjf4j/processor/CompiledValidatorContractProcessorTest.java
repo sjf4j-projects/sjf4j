@@ -715,8 +715,8 @@ class CompiledValidatorContractProcessorTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
         assertTrue(generated.contains("// Original JSON Schema"), generated);
-        assertTrue(generated.contains("\\\"type\\\":\\\"string\\\""), generated);
-        assertTrue(generated.contains("\\\"minLength\\\":2"), generated);
+        assertTrue(generated.contains("\"type\":\"string\""), generated);
+        assertTrue(generated.contains("\"minLength\":2"), generated);
         assertFalse(generated.contains("getMethod(\"validate\""), generated);
         assertFalse(generated.contains("getMethod(\"check\""), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
