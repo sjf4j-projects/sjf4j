@@ -1,7 +1,7 @@
 package org.sjf4j.binding;
 
-import org.sjf4j.binding.simple.SimpleJsonBinder;
-import org.sjf4j.binding.simple.SimpleYamlBinder;
+import org.sjf4j.binding.simple.SimpleJsonBinderProvider;
+import org.sjf4j.binding.simple.SimpleYamlBinderProvider;
 import org.sjf4j.util.Asserts;
 
 import java.util.ArrayList;
@@ -22,10 +22,8 @@ import java.util.ServiceLoader;
  */
 public final class BinderFactory {
 
-    private static final BinderProvider SIMPLE_JSON =
-            BinderProvider.of(Format.JSON, 0, SimpleJsonBinder::new);
-    private static final BinderProvider SIMPLE_YAML =
-            BinderProvider.of(Format.YAML, 0, SimpleYamlBinder::new);
+    private static final BinderProvider SIMPLE_JSON = new SimpleJsonBinderProvider();
+    private static final BinderProvider SIMPLE_YAML = new SimpleYamlBinderProvider();
 
     private static final List<BinderProvider> PROVIDERS = load();
     private static final Map<Format, BinderProvider> SELECTED_PROVIDERS = select(PROVIDERS);
