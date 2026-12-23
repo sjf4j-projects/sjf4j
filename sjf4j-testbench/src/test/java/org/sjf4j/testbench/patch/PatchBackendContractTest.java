@@ -42,7 +42,7 @@ class PatchBackendContractTest {
 
     private static Arguments backend(String name, Function<NodeConfig, ? extends Binder<?, ?>> factory) {
         Sjf4j sjf4j = Sjf4j.builder()
-                .jsonProvider(BinderProvider.of(Format.JSON, 0, factory))
+                .jsonBinder(factory)
                 .includeNulls(true)
                 .build();
         return Arguments.of(name, sjf4j);
