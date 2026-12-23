@@ -55,7 +55,7 @@ public class AnsibleMetaSchemaBenchmark {
     }
 
     private static final Sjf4j RAW = Sjf4j.builder()
-            .jsonBinder(Jackson2Binder::new).exactNumbers(true).build();
+            .jsonBinderFactory(Jackson2Binder::new).exactNumbers(true).build();
 
     private StreamingChecks streaming;
     private final List<byte[]> bytesList = new ArrayList<>();
