@@ -543,7 +543,7 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
-    void resourceFallbackEmbedsSchemaWithoutRuntimeLoader(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+    void resourceFallbackLoadsSchemaByReference(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
             throws Exception {
         java.nio.file.Path schema = directory.resolve("schema.json");
         java.nio.file.Files.writeString(schema, "true");
