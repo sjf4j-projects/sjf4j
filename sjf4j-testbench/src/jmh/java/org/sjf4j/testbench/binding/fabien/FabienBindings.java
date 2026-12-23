@@ -17,6 +17,7 @@ import org.sjf4j.backend.snake.binding.SnakeBinder;
 import org.sjf4j.testbench.model.fabien.Clients;
 import org.sjf4j.testbench.model.fabien.Users;
 
+import java.io.OutputStream;
 import java.util.Map;
 
 /** Selects one concrete operation per JMH trial, outside the measured path. */
@@ -31,6 +32,30 @@ public final class FabienBindings {
     @FunctionalInterface
     public interface Writer {
         byte[] write(Object node) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface StreamWriter {
+        void write(Object node, OutputStream output) throws Exception;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static StreamWriter jackson3StreamWriter(String implementation, String model, String shape) {
+        if ("runtime".equals(implementation)) {
+            Binder<?, ?> binder = runtime("jackson3");
+            return (node, output) -> binder.writeNode(output, node);
+        }
+        if ("native".equals(implementation) || "blackbird".equals(implementation)) {
+            return FabienNative.jackson3StreamWriter(implementation);
+        }
+        if (!"compiled".equals(implementation)) {
+            throw new IllegalArgumentException("unknown implementation: " + implementation);
+        }
+        Jackson3 b = CompiledInstances.create(Jackson3.class);
+        if ("map".equals(shape)) return (node, output) -> b.writeMapStream((Map<String, Object>) node, output);
+        return "users".equals(model)
+                ? (node, output) -> b.writeUsersStream((Users) node, output)
+                : (node, output) -> b.writeClientsStream((Clients) node, output);
     }
 
     public static Reader reader(String backend, String implementation, String model, String shape) {
@@ -184,6 +209,9 @@ public final class FabienBindings {
         @Write byte[] writeUsers(Users value);
         @Write byte[] writeClients(Clients value);
         @Write byte[] writeMap(Map<String, Object> value);
+        @Write void writeUsersStream(Users value, OutputStream output);
+        @Write void writeClientsStream(Clients value, OutputStream output);
+        @Write void writeMapStream(Map<String, Object> value, OutputStream output);
     }
 
 
