@@ -11,7 +11,6 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
-import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.JsonSchema;
