@@ -543,7 +543,7 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
-    void resourceFallbackRetainsDefiningLoader(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+    void resourceFallbackLoadsSchemaByReference(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
             throws Exception {
         java.nio.file.Path schema = directory.resolve("schema.json");
         java.nio.file.Files.writeString(schema, "true");
@@ -554,12 +554,16 @@ class CompiledValidatorContractProcessorTest {
                         + "org.sjf4j.schema.ValidationResult validate(Model value); }");
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        // Resource-backed schemas must still use the generated validator's
-        // defining loader rather than SchemaLoader's parent loader.
-        assertTrue(generated.contains(".class.getClassLoader()"), generated);
+        // The original document remains visible in source comments, while
+        // resource-backed schemas are loaded through the generated class loader.
+        assertTrue(generated.contains("// Original JSON Schema"), generated);
+        assertTrue(generated.contains("// true"), generated);
         assertTrue(generated.contains("SchemaLoader.Local("), generated);
-        assertTrue(generated.contains("REGISTRY.resolve(") && generated.contains(", loader)"), generated);
-        assertFalse(generated.contains("loader.load("), generated);
+        assertTrue(generated.contains("SchemaPlan.class.getClassLoader()"), generated);
+        assertTrue(generated.contains("loader.load("), generated);
+        assertTrue(generated.contains("REGISTRY.index("), generated);
+        assertFalse(generated.contains("StringBuilder schema0"), generated);
+        assertFalse(generated.contains("getAnnotation("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> model = loader.loadClass("fixture.Model");
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
@@ -712,10 +716,11 @@ class CompiledValidatorContractProcessorTest {
                 CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(generated.contains("getMethod(\"validate\", Object.class, boolean.class)")
-                || generated.contains("getMethod(\"validate\", java.lang.Object.class, boolean.class)"), generated);
-        assertTrue(generated.contains("getMethod(\"check\", Object.class)")
-                || generated.contains("getMethod(\"check\", java.lang.Object.class)"), generated);
+        assertTrue(generated.contains("// Original JSON Schema"), generated);
+        assertTrue(generated.contains("\"type\":\"string\""), generated);
+        assertTrue(generated.contains("\"minLength\":2"), generated);
+        assertFalse(generated.contains("getMethod(\"validate\""), generated);
+        assertFalse(generated.contains("getMethod(\"check\""), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
             Object validator = impl.getConstructor().newInstance();

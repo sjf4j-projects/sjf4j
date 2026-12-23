@@ -1,18 +1,18 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.GeneratedNames;
 import org.sjf4j.processor.code.NameAllocator;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Owns fallback resource sharing, usage tracking and generated SchemaPlan fields.
- * Compiler checks carry only schema URIs; generated Java names are assigned here.
+ * Owns fallback plan sharing and emits runtime schema loading.
+ * Local schema resources are resolved through the generated implementation's class loader.
  */
 final class SchemaFallbackEmitter {
     private final List<Plan> plans = new ArrayList<Plan>();
@@ -23,19 +23,14 @@ final class SchemaFallbackEmitter {
 
     SchemaFallbackEmitter(GeneratedNames names, String engine) {
         this.engine = engine;
-        // Reserve the enclosing class once; nested plan names have their own scope.
-        this.fallbackType = names.type("SchemaFallbacks");
+        this.fallbackType = names.type("Fallback");
     }
 
-    Plan bind(SchemaResourceResolver.Snapshot snapshot, ValidJsonSchema annotation,
-              String annotationExpression) {
-        // The runtime registry/plan depends on the selected schema resource, not
-        // the validating Java type or the reflection expression for its annotation.
+    Plan bind(SchemaResourceResolver.Snapshot snapshot) {
         String key = snapshotKey(snapshot);
         Plan plan = bySnapshot.get(key);
         if (plan == null) {
-            plan = new Plan(fallbackType, planTypes.newName("SchemaPlan"), snapshot,
-                    annotation, annotationExpression);
+            plan = new Plan(fallbackType, planTypes.newName("SchemaPlan"), snapshot);
             bySnapshot.put(key, plan);
             plans.add(plan);
         }
@@ -43,6 +38,18 @@ final class SchemaFallbackEmitter {
     }
 
     void emit(GeneratedClass generated) {
+        boolean hasFallback = false;
+        for (Plan plan : plans) {
+            if (!plan.used()) continue;
+            hasFallback = true;
+            for (int i = 0; i < plan.snapshot.uris.length; i++) {
+                String role = i == 0 ? "Original JSON Schema" : "Referenced JSON Schema";
+                generated.addHeaderComment(role + " (" + plan.snapshot.uris[i] + "):\n"
+                        + plan.snapshot.documents[i]);
+            }
+        }
+        if (!hasFallback) return;
+
         generated.addMemberGroup(out -> {
             out.beginBlock("private static final class " + fallbackType);
             for (Plan plan : plans) {
@@ -68,39 +75,43 @@ final class SchemaFallbackEmitter {
                 }
                 out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
                 out.beginBlock("try");
-                boolean externalMappings = !plan.annotation.externalSchemas().isEmpty()
-                        || !plan.annotation.externalSchemasRef().isEmpty();
-                boolean needsLoader = plan.annotation.externalSchemas().isEmpty()
-                        && !plan.annotation.externalSchemasRef().isEmpty();
-                for (int i = 0; i < plan.snapshot.uris.length && !needsLoader; i++) {
-                    if (!plan.snapshot.externalUris.contains(plan.snapshot.uris[i])
-                            && (i != 0 || plan.annotation.value().isEmpty())) needsLoader = true;
+                boolean hasLocalResources = false;
+                for (String uri : plan.snapshot.uris) {
+                    if (isLocalResource(uri)) {
+                        hasLocalResources = true;
+                        break;
+                    }
                 }
-                if (needsLoader) {
-                    out.line("org.sjf4j.schema.SchemaLoader.Local loader = new org.sjf4j.schema.SchemaLoader.Local("
+                if (hasLocalResources) {
+                    out.line("org.sjf4j.schema.SchemaLoader.Local loader = new "
+                            + "org.sjf4j.schema.SchemaLoader.Local("
                             + "org.sjf4j.schema.SchemaLoader.DEFAULT_JSON_SCHEMA_DIR, "
                             + plan.name + ".class.getClassLoader());");
                 }
-                // Restore this binding's scoped external retrieval URI mappings.
-                if (externalMappings) {
-                    if (!plan.annotation.externalSchemas().isEmpty()) {
-                        out.line("org.sjf4j.schema.SchemaLoader.parseExternalSchemas("
-                                + plan.annotationExpression + ".externalSchemas()).forEach(" + registry + "::index);");
+                for (int i = 0; i < plan.snapshot.uris.length; i++) {
+                    String uri = plan.snapshot.uris[i];
+                    String reference = "java.net.URI.create("
+                            + SchemaEmitter.javaLiteral(uri) + ")";
+                    if (isLocalResource(uri)) {
+                        String document = "document" + i;
+                        out.line("org.sjf4j.schema.JsonSchema " + document
+                                + " = loader.load(" + reference + ");");
+                        out.beginBlock("if (" + document + " == null)");
+                        out.line("throw new IllegalStateException(\"schema resource not found: \" + " + reference + ");");
+                        out.endBlock();
+                        out.line(registry + ".index(" + reference + ", " + document + ");");
                     } else {
-                        out.line("loader.loadExternalSchemas(\"\", "
-                                + plan.annotationExpression + ".externalSchemasRef()).forEach(" + registry + "::index);");
+                        String text = "schema" + i;
+                        out.line("StringBuilder " + text + " = new StringBuilder();");
+                        appendText(out, text, plan.snapshot.documents[i]);
+                        out.line(registry + ".index(" + reference
+                                + ", org.sjf4j.schema.JsonSchema.fromJson("
+                                + text + ".toString()));");
                     }
-                }
-                if (!plan.annotation.value().isEmpty()) {
-                    String uri = "java.net.URI.create(" + SchemaEmitter.javaLiteral(plan.snapshot.uris[0]) + ")";
-                    out.line(registry + ".index(" + uri
-                            + ", org.sjf4j.schema.JsonSchema.fromJson("
-                            + plan.annotationExpression + ".value()));");
                 }
                 String selected = "java.net.URI.create("
                         + SchemaEmitter.javaLiteral(plan.snapshot.selectedUri) + ")";
-                out.line("return " + registry + ".resolve(" + selected
-                        + (needsLoader ? ", loader" : "") + ");");
+                out.line("return " + registry + ".resolve(" + selected + ");");
                 out.endBlock();
                 out.beginBlock("catch (Exception e)");
                 out.line("throw new ExceptionInInitializerError(e);");
@@ -112,23 +123,38 @@ final class SchemaFallbackEmitter {
         });
     }
 
+    private static boolean isLocalResource(String value) {
+        String scheme = URI.create(value).getScheme();
+        return "classpath".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
+    }
+
+    private static void appendText(org.sjf4j.processor.code.JavaWriter out, String target, String value) {
+        // Keep each class-file string constant comfortably below the 65,535-byte
+        // modified-UTF-8 limit. StringBuilder prevents javac constant folding.
+        final int chunkSize = 8192;
+        for (int start = 0; start < value.length();) {
+            int end = Math.min(value.length(), start + chunkSize);
+            if (end < value.length() && end > start
+                    && Character.isHighSurrogate(value.charAt(end - 1))) {
+                end--;
+            }
+            out.line(target + ".append(" + SchemaEmitter.javaLiteral(value.substring(start, end)) + ");");
+            start = end;
+        }
+    }
+
     static final class Plan {
         private final String name;
         private final String fallbackType;
         final SchemaResourceResolver.Snapshot snapshot;
-        private final ValidJsonSchema annotation;
-        private final String annotationExpression;
         private boolean rootUsed;
         private final Map<String, String> subplans = new LinkedHashMap<>();
         private final Map<List<String>, String> scopes = new LinkedHashMap<>();
 
-        private Plan(String fallbackType, String name, SchemaResourceResolver.Snapshot snapshot,
-                     ValidJsonSchema annotation, String annotationExpression) {
+        private Plan(String fallbackType, String name, SchemaResourceResolver.Snapshot snapshot) {
             this.fallbackType = fallbackType;
             this.name = name;
             this.snapshot = snapshot;
-            this.annotation = annotation;
-            this.annotationExpression = annotationExpression;
         }
 
         String rootReference() {
@@ -165,5 +191,4 @@ final class SchemaFallbackEmitter {
         }
         return key.toString();
     }
-
 }

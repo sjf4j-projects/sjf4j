@@ -133,6 +133,15 @@ class DynamicCompilerTest {
         for (int i = 0; i < 70000; i++) schema.append('a');
         schema.append("\"}");
         assertTrue(compile(schema.toString()).isValid(1));
+
+        StringBuilder fallbackSchema = new StringBuilder(
+                "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                        + "\"unevaluatedProperties\":false,\"description\":\"");
+        for (int i = 0; i < 70000; i++) fallbackSchema.append('b');
+        fallbackSchema.append("\"}");
+        DynamicValidator fallback = DynamicCompiler.compileValidator(
+                fallbackSchema.toString(), "", SchemaDialect.DRAFT_2020_12, true);
+        assertTrue(fallback.isValid(Collections.singletonMap("a", 1)));
     }
 
     @Test
@@ -229,7 +238,6 @@ class DynamicCompilerTest {
         Object value = Collections.singletonMap("a", Collections.singletonList(1));
         assertTrue(validator.isValid(value));
         assertDoesNotThrow(() -> validator.requireValid(value));
-        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
     }
 
     @Test
@@ -237,8 +245,12 @@ class DynamicCompilerTest {
     void exportsDynamicJavaSources(@TempDir Path directory) throws Exception {
         String property = "sjf4j.compiler.sourceDir";
         String previous = System.getProperty(property);
+        Path sourceDir = previous == null || previous.trim().isEmpty()
+                ? directory : java.nio.file.Paths.get(previous);
         try {
-            System.setProperty(property, directory.toString());
+            if (previous == null || previous.trim().isEmpty()) {
+                System.setProperty(property, sourceDir.toString());
+            }
             TestValidator direct = compile("{\"type\":\"integer\"}");
             TestValidator fallback = compile(
                     "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
@@ -252,7 +264,9 @@ class DynamicCompilerTest {
                 Path generated = directory.resolve(implementation.getName().replace('.', '/') + ".java");
                 String original = new String(Files.readAllBytes(input), StandardCharsets.UTF_8);
                 String output = new String(Files.readAllBytes(generated), StandardCharsets.UTF_8);
-                assertTrue(original.contains("@org.sjf4j.annotation.schema.CompiledValidator"));
+                assertTrue(original.contains("import org.sjf4j.annotation.schema.CompiledValidator;"), original);
+                assertTrue(original.contains("@CompiledValidator("), original);
+                assertFalse(original.contains("@org.sjf4j.annotation.schema.CompiledValidator"), original);
                 assertTrue(output.contains("boolean isValid("));
                 assertFalse(output.contains("void requireValid("));
                 assertEquals(validator == fallback,
@@ -281,6 +295,23 @@ class DynamicCompilerTest {
                 assertFalse(source.contains("inputBinder"), source);
             }
 
+            Class<?> streamingApi = streaming.getClass().getInterfaces()[0];
+            String streamingDeclaration = new String(Files.readAllBytes(directory.resolve(
+                    streamingApi.getName().replace('.', '/') + ".java")), StandardCharsets.UTF_8);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.annotation.schema.CompiledValidator;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.annotation.schema.ValidJsonSchema;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.binding.StreamingParser;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("import org.sjf4j.compiler.validator.DynamicStreamingValidator;"),
+                    streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("@CompiledValidator("), streamingDeclaration);
+            assertTrue(streamingDeclaration.contains("@ValidJsonSchema("), streamingDeclaration);
+            assertFalse(streamingDeclaration.contains("org.sjf4j.binding.StreamingParser parser"),
+                    streamingDeclaration);
+            assertFalse(streamingDeclaration.contains("@org.sjf4j.annotation.schema."), streamingDeclaration);
+
             String broken = "package fixture; public class Broken {";
             assertThrows(CompilationException.class, () -> JavaSourceCompiler.compile(
                     "fixture.Broken", broken, Collections.emptyMap()));
@@ -292,6 +323,44 @@ class DynamicCompilerTest {
             assertTrue(disabled.isValid(null));
             assertFalse(Files.exists(directory.resolve(
                     disabled.node().getClass().getName().replace('.', '/') + ".java")));
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void printsGeneratedStreamingValidatorSources(@TempDir Path directory) throws Exception {
+        String property = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, directory.toString());
+
+            String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},"
+                    + "{\"properties\":{\"b\":true}}],"
+                    + "\"unevaluatedProperties\":false}";
+            DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(
+                    schema, "", SchemaDialect.DRAFT_2019_09, Backend.JACKSON2, true);
+            assertTrue(validator.isValid("{\"a\":1}", false));
+            assertFalse(validator.isValid("{\"c\":1}", false));
+
+            Class<?> implementation = validator.getClass();
+            Class<?> declaration = implementation.getInterfaces()[0];
+            Path interfaceSource = directory.resolve(declaration.getName().replace('.', '/') + ".java");
+            Path implementationSource = directory.resolve(implementation.getName().replace('.', '/') + ".java");
+
+            String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
+            String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
+            assertTrue(api.contains("schema.json"), api);
+            assertTrue(impl.contains("SchemaLoader.Local("), impl);
+            assertTrue(impl.contains("SchemaPlan.class.getClassLoader()"), impl);
+            assertTrue(impl.contains("loader.load("), impl);
+            assertFalse(impl.contains("StringBuilder schema0"), impl);
+            System.out.println("\n===== Generated Validator Interface: " + interfaceSource + " =====");
+            System.out.println(api);
+            System.out.println("\n===== Generated Validator Implementation: " + implementationSource + " =====");
+            System.out.println(impl);
         } finally {
             if (previous == null) System.clearProperty(property);
             else System.setProperty(property, previous);

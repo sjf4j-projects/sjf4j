@@ -32,21 +32,18 @@ import java.nio.file.NoSuchFileException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.HashSet;
 import java.util.Collections;
 
 /**
  * Resolves complete schema documents at annotation-processing time.
- * Schemas are analyzed for code generation, but runtime fallback loads the
- * original sources; the parsed document text is not emitted into generated code.
+ * The snapshot retains each original document and its retrieval URI so generated
+ * fallback plans can load local resources by URI and retain non-local documents when needed.
  */
 final class SchemaResourceResolver {
 
     static final class Snapshot {
         final String[] uris;
         final String[] documents;
-        final Set<String> externalUris;
         final String selectedUri;
 
         final SchemaPlan selectedPlan;
@@ -54,7 +51,7 @@ final class SchemaResourceResolver {
         final String vocabularyFallback;
         final boolean hasDynamicRef;
 
-        Snapshot(Map<URI, String> resources, URI selectedUri, Set<URI> externalSchemas,
+        Snapshot(Map<URI, String> resources, URI selectedUri,
                  SchemaRegistry registry, SchemaPlan selectedPlan) {
             this.selectedPlan = selectedPlan;
             this.defaultDialect = registry.getDefaultDialect();
@@ -89,8 +86,6 @@ final class SchemaResourceResolver {
             this.vocabularyFallback = unsupportedVocabulary;
             this.hasDynamicRef = dynamic;
             this.selectedUri = selectedUri.toString();
-            this.externalUris = new HashSet<String>();
-            for (URI uri : externalSchemas) externalUris.add(uri.toString());
             uris = new String[resources.size()];
             documents = new String[resources.size()];
             int i = 0;
@@ -262,7 +257,7 @@ final class SchemaResourceResolver {
             return loaded;
         });
         if (selected == null) throw new IllegalArgumentException("unresolved selected schema: " + selectedUri);
-        return new Snapshot(resources, selectedUri, external.keySet(), registry, selected);
+        return new Snapshot(resources, selectedUri, registry, selected);
     }
 
     private String read(URI uri, Path resourceDirectory) {

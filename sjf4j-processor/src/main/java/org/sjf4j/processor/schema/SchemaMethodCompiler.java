@@ -134,8 +134,7 @@ final class SchemaMethodCompiler {
                 fail(generated, method, "cannot compile @ValidJsonSchema: " + e.getMessage());
                 return null;
             }
-            plans.add(fallbacks.bind(snapshot, binding.annotation,
-                    binding.annotationExpression));
+            plans.add(fallbacks.bind(snapshot));
         }
 
         // Each inherited type binding is an independent assertion. Compile all

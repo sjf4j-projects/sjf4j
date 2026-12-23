@@ -105,6 +105,15 @@ Java sources, as UTF-8 files under their package directories:
 -Dsjf4j.compiler.sourceDir=build/generated/dynamic
 ```
 
+The focused test `DynamicCompilerTest.printsGeneratedStreamingValidatorSources`
+sets this property itself to its JUnit temporary directory, then prints the
+generated interface and implementation. No JVM argument is needed:
+
+```bash
+./gradlew :sjf4j-dynamic-compiler:test \
+  --tests '*DynamicCompilerTest.printsGeneratedStreamingValidatorSources'
+```
+
 For a programmatic JMH launch with forks, pass it to the forked JVMs:
 
 ```java
