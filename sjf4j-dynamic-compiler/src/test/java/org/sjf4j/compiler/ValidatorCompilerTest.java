@@ -7,6 +7,7 @@ import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.compiler.validator.DynamicBackend;
+import org.sjf4j.compiler.validator.DynamicBinders;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.SchemaDialect;
@@ -97,8 +98,8 @@ class ValidatorCompilerTest {
         DynamicStreamingValidator second = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
 
         assertNotSame(first.getClass().getClassLoader(), second.getClass().getClassLoader());
-        assertSame(first.inputBinder(), second.inputBinder());
-        assertSame(NodeConfig.EXACT_NUMBERS, first.inputBinder().config());
+        assertSame(DynamicBinders.get(first.getClass()), DynamicBinders.get(second.getClass()));
+        assertSame(NodeConfig.EXACT_NUMBERS, DynamicBinders.get(first.getClass()).config());
     }
 
     @Test
