@@ -70,7 +70,7 @@ public interface DynamicStreamingValidator {
     }
 
     /** Shared input adapters for the isValid operation. */
-    interface Checking extends DynamicStreamingValidator {
+    interface IsValid extends DynamicStreamingValidator {
         Binder<?, ?> inputBinder();
 
         @Override
@@ -124,7 +124,7 @@ public interface DynamicStreamingValidator {
     }
 
     /** Shared input adapters for the requireValid operation. */
-    interface Requiring extends DynamicStreamingValidator {
+    interface RequireValid extends DynamicStreamingValidator {
         Binder<?, ?> inputBinder();
 
         @Override
