@@ -37,14 +37,17 @@ final class SchemaFallbackEmitter {
     }
 
     void emit(GeneratedClass generated) {
+        boolean hasFallback = false;
         for (Plan plan : plans) {
             if (!plan.used()) continue;
+            hasFallback = true;
             for (int i = 0; i < plan.snapshot.uris.length; i++) {
                 String role = i == 0 ? "Original JSON Schema" : "Referenced JSON Schema";
                 generated.addHeaderComment(role + " (" + plan.snapshot.uris[i] + "):\n"
                         + plan.snapshot.documents[i]);
             }
         }
+        if (!hasFallback) return;
 
         generated.addMemberGroup(out -> {
             out.beginBlock("private static final class " + fallbackType);
