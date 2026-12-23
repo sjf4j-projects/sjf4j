@@ -31,28 +31,28 @@ public interface DynamicStreamingValidator {
     /** Returns whether the supplied serialized JSON string is valid. */
     default boolean isValid(@Input String json, boolean strictFormat) {
         return DynamicStreamingIO.withParser(this, json, false,
-                (binder, input) -> binder.createParser((String) input),
+                (binder, input) -> binder.createParser(input),
                 parser -> isValid(parser, strictFormat));
     }
 
     /** Returns whether the supplied serialized JSON bytes are valid. */
     default boolean isValid(@Input byte[] json, boolean strictFormat) {
         return DynamicStreamingIO.withParser(this, json, false,
-                (binder, input) -> binder.createParser((byte[]) input),
+                (binder, input) -> binder.createParser(input),
                 parser -> isValid(parser, strictFormat));
     }
 
     /** Returns whether the supplied serialized JSON reader is valid. */
     default boolean isValid(Reader reader, boolean strictFormat) {
         return DynamicStreamingIO.withParser(this, reader, false,
-                (binder, input) -> binder.createParser((Reader) input),
+                (binder, input) -> binder.createParser(input),
                 parser -> isValid(parser, strictFormat));
     }
 
     /** Returns whether the supplied serialized JSON input stream is valid. */
     default boolean isValid(InputStream input, boolean strictFormat) {
         return DynamicStreamingIO.withParser(this, input, false,
-                (binder, value) -> binder.createParser((InputStream) value),
+                (binder, value) -> binder.createParser(value),
                 parser -> isValid(parser, strictFormat));
     }
 
