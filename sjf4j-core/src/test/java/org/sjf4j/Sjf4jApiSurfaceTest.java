@@ -30,7 +30,7 @@ class Sjf4jApiSurfaceTest {
     @BeforeEach
     void setUp() {
         sjf4j = Sjf4j.builder()
-                .jsonBinder(SimpleJsonBinder::new)
+                .jsonBinderFactory(SimpleJsonBinder::new)
                 .build();
     }
 
