@@ -12,8 +12,6 @@ import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
 import org.sjf4j.backend.jsonp.binding.JsonpBinder;
 import org.sjf4j.binding.Binder;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.PatchException;
