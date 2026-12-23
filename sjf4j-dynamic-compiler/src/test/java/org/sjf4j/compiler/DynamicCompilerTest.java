@@ -120,8 +120,8 @@ class DynamicCompilerTest {
                 + "\"unevaluatedProperties\":false}";
         assertThrows(CompilationException.class, () -> compile(schema));
         TestValidator validator = compile(schema, "", true);
-        assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
-        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
+            assertTrue(validator.isValid("{\"a\":1}", false));
+            assertFalse(validator.isValid("{\"c\":1}", false));
         assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
         assertThrows(ValidationException.class, () -> validator.requireValid(Collections.singletonMap("c", 1)));
     }
@@ -238,7 +238,7 @@ class DynamicCompilerTest {
         Object value = Collections.singletonMap("a", Collections.singletonList(1));
         assertTrue(validator.isValid(value));
         assertDoesNotThrow(() -> validator.requireValid(value));
-        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
+            assertFalse(validator.isValid("{\"c\":1}", false));
     }
 
     @Test
