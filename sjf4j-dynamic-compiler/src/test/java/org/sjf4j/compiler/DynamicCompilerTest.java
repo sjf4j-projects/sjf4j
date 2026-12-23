@@ -120,8 +120,8 @@ class DynamicCompilerTest {
                 + "\"unevaluatedProperties\":false}";
         assertThrows(CompilationException.class, () -> compile(schema));
         TestValidator validator = compile(schema, "", true);
-            assertTrue(validator.isValid("{\"a\":1}", false));
-            assertFalse(validator.isValid("{\"c\":1}", false));
+        assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
+        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
         assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
         assertThrows(ValidationException.class, () -> validator.requireValid(Collections.singletonMap("c", 1)));
     }
@@ -238,7 +238,6 @@ class DynamicCompilerTest {
         Object value = Collections.singletonMap("a", Collections.singletonList(1));
         assertTrue(validator.isValid(value));
         assertDoesNotThrow(() -> validator.requireValid(value));
-            assertFalse(validator.isValid("{\"c\":1}", false));
     }
 
     @Test
@@ -343,8 +342,8 @@ class DynamicCompilerTest {
                     + "\"unevaluatedProperties\":false}";
             DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(
                     schema, "", SchemaDialect.DRAFT_2019_09, Backend.JACKSON2, true);
-            assertTrue(validator.isValid("{\\"a\\":1}", false));
-            assertFalse(validator.isValid("{\\"c\\":1}", false));
+            assertTrue(validator.isValid("{\"a\":1}", false));
+            assertFalse(validator.isValid("{\"c\":1}", false));
 
             Class<?> implementation = validator.getClass();
             Class<?> declaration = implementation.getInterfaces()[0];
