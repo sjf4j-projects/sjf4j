@@ -4,6 +4,7 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.GeneratedNames;
 import org.sjf4j.processor.code.NameAllocator;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,8 +123,9 @@ final class SchemaFallbackEmitter {
         });
     }
 
-    private static boolean isLocalResource(String uri) {
-        return uri.startsWith("classpath:") || uri.startsWith("file:");
+    private static boolean isLocalResource(String value) {
+        String scheme = URI.create(value).getScheme();
+        return "classpath".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
     }
 
     private static void appendText(org.sjf4j.processor.code.JavaWriter out, String target, String value) {
