@@ -20,8 +20,7 @@ import java.io.Reader;
 public interface DynamicStreamingValidator {
 
     /**
-     * Returns the shared binder selected for this generated validator.
-     * Generated validator interfaces override this default method.
+     * Returns the shared binder selected by this generated validator's backend marker.
      */
     default Binder<?, ?> inputBinder() {
         return DynamicBinders.get(getClass());
