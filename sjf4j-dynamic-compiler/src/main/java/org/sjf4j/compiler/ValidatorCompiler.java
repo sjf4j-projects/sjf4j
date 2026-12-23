@@ -114,7 +114,7 @@ final class ValidatorCompiler {
         if (!JavaSourceCompiler.isAvailable()) throw new CompilationException("JDK compiler is unavailable");
         if (streaming) {
             try {
-                DynamicBinders.get(backend);
+                DynamicBinders.getBackend(backend);
             } catch (RuntimeException failure) {
                 throw new CompilationException("cannot initialize streaming backend " + backend, failure);
             }
