@@ -31,8 +31,22 @@ public final class SnakeBinderProvider implements BinderProvider {
     public static BinderProvider of(LoaderOptions loaderOptions, DumperOptions dumperOptions) {
         LoaderOptions checkedLoaderOptions = Asserts.notNull(loaderOptions, "loaderOptions");
         DumperOptions checkedDumperOptions = Asserts.notNull(dumperOptions, "dumperOptions");
-        return BinderProvider.of(Format.YAML, 100,
-                config -> new SnakeBinder(checkedLoaderOptions, checkedDumperOptions, config));
+        return new BinderProvider() {
+            @Override
+            public Format format() {
+                return Format.YAML;
+            }
+
+            @Override
+            public int priority() {
+                return 100;
+            }
+
+            @Override
+            public Binder<?, ?> create(NodeConfig config) {
+                return new SnakeBinder(checkedLoaderOptions, checkedDumperOptions, config);
+            }
+        };
     }
 
     @Override
