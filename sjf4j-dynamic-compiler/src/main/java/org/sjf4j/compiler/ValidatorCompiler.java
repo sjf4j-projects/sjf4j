@@ -152,7 +152,9 @@ final class ValidatorCompiler {
                 out.line("org.sjf4j.binding.Binder<?, ?> BINDER = "
                         + "org.sjf4j.compiler.validator.DynamicBinders.get("
                         + "org.sjf4j.annotation.Backend." + backend.name() + ");");
+                out.blank();
                 out.line("@Override default org.sjf4j.binding.Binder<?, ?> inputBinder() { return BINDER; }");
+                out.blank();
                 appendSchemaAnnotation(out, schemaPath, external);
                 out.line(result + " " + method
                         + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);");
