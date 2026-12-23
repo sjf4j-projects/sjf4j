@@ -86,7 +86,7 @@ final class SchemaFallbackEmitter {
                     out.line("org.sjf4j.schema.SchemaLoader.Local loader = new "
                             + "org.sjf4j.schema.SchemaLoader.Local("
                             + "org.sjf4j.schema.SchemaLoader.DEFAULT_JSON_SCHEMA_DIR, "
-                            + "SchemaPlan.class.getClassLoader());");
+                            + " + plan.name + ".class.getClassLoader());");
                 }
                 for (int i = 0; i < plan.snapshot.uris.length; i++) {
                     String uri = plan.snapshot.uris[i];
