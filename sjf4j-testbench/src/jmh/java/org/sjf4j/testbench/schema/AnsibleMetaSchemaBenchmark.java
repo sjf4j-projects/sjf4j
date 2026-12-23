@@ -9,6 +9,7 @@ import io.github.corvusdotnet.jsonschema.Validator;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.Sjf4j;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.schema.CompiledValidator;
