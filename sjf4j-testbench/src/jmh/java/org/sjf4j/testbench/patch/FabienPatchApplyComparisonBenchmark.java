@@ -26,7 +26,7 @@ public class FabienPatchApplyComparisonBenchmark {
 
     private static final ObjectMapper JACKSON = new ObjectMapper();
     private static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonProvider(BinderProvider.of(Format.JSON, 0, Jackson2Binder::new)).build();
+            .jsonBinder(Jackson2Binder::new).build();
     private Object source;
     private JsonNode nativeSource;
     private JsonPatch forward, roundTrip, nativeForward, nativeRoundTrip;
