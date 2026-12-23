@@ -338,9 +338,9 @@ class DynamicCompilerTest {
         try {
             System.setProperty(property, directory.toString());
 
-            String schema = "{\\"anyOf\\":[{\\"properties\\":{\\"a\\":true}},"
-                    + "{\\"properties\\":{\\"b\\":true}}],"
-                    + "\\"unevaluatedProperties\\":false}";
+            String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},"
+                    + "{\"properties\":{\"b\":true}}],"
+                    + "\"unevaluatedProperties\":false}";
             DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(
                     schema, "", SchemaDialect.DRAFT_2019_09, Backend.JACKSON2, true);
 
