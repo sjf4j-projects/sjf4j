@@ -543,7 +543,7 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
-    void resourceFallbackRetainsDefiningLoader(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+    void resourceFallbackEmbedsSchemaWithoutRuntimeLoader(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
             throws Exception {
         java.nio.file.Path schema = directory.resolve("schema.json");
         java.nio.file.Files.writeString(schema, "true");
@@ -554,12 +554,14 @@ class CompiledValidatorContractProcessorTest {
                         + "org.sjf4j.schema.ValidationResult validate(Model value); }");
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        // Resource-backed schemas must still use the generated validator's
-        // defining loader rather than SchemaLoader's parent loader.
-        assertTrue(generated.contains(".class.getClassLoader()"), generated);
-        assertTrue(generated.contains("SchemaLoader.Local("), generated);
-        assertTrue(generated.contains("REGISTRY.resolve(") && generated.contains(", loader)"), generated);
-        assertFalse(generated.contains("loader.load("), generated);
+        // The original document is embedded in the generated implementation.
+        // Runtime fallback no longer performs resource lookup or annotation reflection.
+        assertTrue(generated.contains("// Original JSON Schema"), generated);
+        assertTrue(generated.contains("// true"), generated);
+        assertTrue(generated.contains("REGISTRY.index("), generated);
+        assertTrue(generated.contains("JsonSchema.fromJson(schema0.toString())"), generated);
+        assertFalse(generated.contains("SchemaLoader.Local("), generated);
+        assertFalse(generated.contains("getAnnotation("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> model = loader.loadClass("fixture.Model");
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
