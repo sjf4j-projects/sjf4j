@@ -9,7 +9,7 @@ import org.sjf4j.util.Asserts;
 
 /**
  * Service provider for Jackson 2 JSON binding, selected below Jackson 3 by
- * default. {@link #of(JsonFactory)} reuses and configures the supplied factory.
+ * default. A custom {@link JsonFactory} can be supplied to the overloaded constructor.
  */
 public final class Jackson2BinderProvider implements BinderProvider {
 
@@ -49,7 +49,7 @@ public final class Jackson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Jackson2Binder(factory == null ? new JsonFactory() : factory, config);
+        return factory == null ? new Jackson2Binder(config) : new Jackson2Binder(factory, config);
     }
 
 }
