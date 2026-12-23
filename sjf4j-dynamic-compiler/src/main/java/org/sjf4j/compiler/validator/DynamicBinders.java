@@ -3,9 +3,11 @@ package org.sjf4j.compiler.validator;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.StreamingParser;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 
 /**
  * Shared backend binders used by dynamically compiled streaming validators.
@@ -50,16 +52,18 @@ public final class DynamicBinders {
                     null)
     };
 
-    private static final ClassValue<Binder<?, ?>> VALIDATOR_BINDERS =
-            new ClassValue<Binder<?, ?>>() {
+    private static final ClassValue<ValidatorMetadata> VALIDATORS =
+            new ClassValue<ValidatorMetadata>() {
                 @Override
-                protected Binder<?, ?> computeValue(Class<?> validatorType) {
+                protected ValidatorMetadata computeValue(Class<?> validatorType) {
                     DynamicBackend marker = findBackend(validatorType);
                     if (marker == null) {
                         throw new IllegalArgumentException("missing dynamic backend marker on "
                                 + validatorType.getName());
                     }
-                    return get(marker.value());
+                    return new ValidatorMetadata(get(marker.value()),
+                            isImplemented(validatorType, "isValid"),
+                            isImplemented(validatorType, "requireValid"));
                 }
             };
 
@@ -71,8 +75,43 @@ public final class DynamicBinders {
      * The ClassValue keeps the association unload-safe across generated class loaders.
      */
     public static Binder<?, ?> get(Class<?> validatorType) {
+        return metadata(validatorType).binder;
+    }
+
+    static Binder<?, ?> get(Class<?> validatorType, boolean requireValid) {
+        ValidatorMetadata metadata = metadata(validatorType);
+        boolean supported = requireValid ? metadata.requireValid : metadata.isValid;
+        if (!supported) {
+            throw new DynamicStreamingIO.OperationNotCompiledException(
+                    requireValid ? "requireValid" : "isValid");
+        }
+        return metadata.binder;
+    }
+
+    private static ValidatorMetadata metadata(Class<?> validatorType) {
         if (validatorType == null) throw new NullPointerException("validatorType");
-        return VALIDATOR_BINDERS.get(validatorType);
+        return VALIDATORS.get(validatorType);
+    }
+
+    private static boolean isImplemented(Class<?> validatorType, String methodName) {
+        try {
+            Method method = validatorType.getMethod(methodName, StreamingParser.class, boolean.class);
+            return method.getDeclaringClass() != DynamicStreamingValidator.class;
+        } catch (NoSuchMethodException ignored) {
+            return false;
+        }
+    }
+
+    private static final class ValidatorMetadata {
+        private final Binder<?, ?> binder;
+        private final boolean isValid;
+        private final boolean requireValid;
+
+        private ValidatorMetadata(Binder<?, ?> binder, boolean isValid, boolean requireValid) {
+            this.binder = binder;
+            this.isValid = isValid;
+            this.requireValid = requireValid;
+        }
     }
 
     private static DynamicBackend findBackend(Class<?> type) {
