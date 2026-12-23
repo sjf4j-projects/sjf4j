@@ -38,8 +38,8 @@ import java.util.Collections;
 
 /**
  * Resolves complete schema documents at annotation-processing time.
- * Schemas are analyzed for code generation, but runtime fallback loads the
- * original sources; the parsed document text is not emitted into generated code.
+ * The snapshot retains each original document and its retrieval URI so generated
+ * fallback plans can embed the complete schema graph without runtime resource lookup.
  */
 final class SchemaResourceResolver {
 
