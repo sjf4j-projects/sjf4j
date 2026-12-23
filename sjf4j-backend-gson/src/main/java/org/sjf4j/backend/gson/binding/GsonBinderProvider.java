@@ -17,33 +17,19 @@ public final class GsonBinderProvider implements BinderProvider {
     private static final boolean AVAILABLE = BinderProvider.isClassAvailable(
             GSON_TYPE, GsonBinderProvider.class.getClassLoader());
 
+    private final Gson gson;
+
     /** Creates a discoverable provider with default Gson settings. */
     public GsonBinderProvider() {
+        this.gson = null;
     }
 
     /**
-     * Creates a provider that uses {@code gson} for every binder it creates.
+     * Creates a provider that uses the supplied Gson instance.
      * @param gson the shared Gson instance
-     * @return a JSON binder provider using this Gson instance
      */
-    public static BinderProvider of(Gson gson) {
-        Gson checkedGson = Asserts.notNull(gson, "gson");
-        return new BinderProvider() {
-            @Override
-            public Format format() {
-                return Format.JSON;
-            }
-
-            @Override
-            public int priority() {
-                return 400;
-            }
-
-            @Override
-            public Binder<?, ?> create(NodeConfig config) {
-                return new GsonBinder(checkedGson, config);
-            }
-        };
+    public GsonBinderProvider(Gson gson) {
+        this.gson = Asserts.notNull(gson, "gson");
     }
 
     @Override
@@ -63,6 +49,6 @@ public final class GsonBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new GsonBinder(new Gson(), config);
+        return new GsonBinder(gson == null ? new Gson() : gson, config);
     }
 }
