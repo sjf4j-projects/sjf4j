@@ -6,8 +6,6 @@ import org.sjf4j.NodeConfig;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.binding.StreamingParser;
-import org.sjf4j.compiler.validator.DynamicBackend;
-import org.sjf4j.compiler.validator.DynamicBinders;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.SchemaDialect;
@@ -62,14 +60,12 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(new StringReader(invalid)));
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         Class<?> declaration = validator.getClass().getInterfaces()[0];
-        assertEquals(1, declaration.getDeclaredMethods().length);
+        assertEquals(2, declaration.getDeclaredMethods().length);
         assertEquals(1, java.util.Arrays.stream(declaration.getDeclaredMethods())
                 .filter(method -> java.lang.reflect.Modifier.isAbstract(method.getModifiers()))
                 .count());
-        assertEquals(Backend.SIMPLE, declaration.getAnnotation(DynamicBackend.class).value());
         assertNotNull(declaration.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
                 .getAnnotation(ValidJsonSchema.class));
-        assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
     }
 
@@ -98,8 +94,9 @@ class ValidatorCompilerTest {
         DynamicStreamingValidator second = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
 
         assertNotSame(first.getClass().getClassLoader(), second.getClass().getClassLoader());
-        assertSame(DynamicBinders.get(first.getClass()), DynamicBinders.get(second.getClass()));
-        assertSame(NodeConfig.EXACT_NUMBERS, DynamicBinders.get(first.getClass()).config());
+        assertSame(((DynamicStreamingValidator.Checking) first).inputBinder(),
+                ((DynamicStreamingValidator.Checking) second).inputBinder());
+        assertSame(NodeConfig.EXACT_NUMBERS, ((DynamicStreamingValidator.Checking) first).inputBinder().config());
     }
 
     @Test
