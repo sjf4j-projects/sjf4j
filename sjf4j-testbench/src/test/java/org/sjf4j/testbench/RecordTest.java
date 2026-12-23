@@ -3,8 +3,6 @@ package org.sjf4j.testbench;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.annotation.node.NodeProperty;
-import org.sjf4j.binding.BinderProvider;
-import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 
 import java.util.Map;
@@ -14,10 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 public class RecordTest {
 
-    private static final BinderProvider SIMPLE_JSON =
-            BinderProvider.of(Format.JSON, 0, SimpleJsonBinder::new);
-
-    @Test
+@Test
     public void recordComponentAliasIsReadAndWrittenUsingPrimaryName() {
         Sjf4j sjf4j = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
 
