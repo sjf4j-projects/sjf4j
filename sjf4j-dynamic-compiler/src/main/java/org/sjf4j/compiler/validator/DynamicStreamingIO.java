@@ -12,10 +12,11 @@ final class DynamicStreamingIO {
     private DynamicStreamingIO() {
     }
 
-    static <T, R> R withParser(DynamicStreamingValidator validator, T input,
+    static <T, R> R withParser(DynamicStreamingValidator validator, T input, boolean requireValid,
                                ParserFactory<T> factory, ParserAction<R> action) {
+        Binder<?, ?> binder = DynamicBinders.get(validator.getClass(), requireValid);
         Asserts.notNull(input, "input");
-        try (StreamingParser parser = factory.create(validator.inputBinder(), input)) {
+        try (StreamingParser parser = factory.create(binder, input)) {
             return action.apply(parser);
         } catch (OperationNotCompiledException failure) {
             throw failure;
