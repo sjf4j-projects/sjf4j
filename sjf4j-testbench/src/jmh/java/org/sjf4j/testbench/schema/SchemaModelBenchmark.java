@@ -10,7 +10,7 @@ import io.github.corvusdotnet.jsonschema.Validator;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
 import org.sjf4j.compiler.DynamicCompiler;
 import org.sjf4j.compiler.codegen.ModelBenchmarkCompiler;
 import org.sjf4j.compiler.validator.DynamicValidator;
@@ -42,7 +42,7 @@ public class SchemaModelBenchmark {
     private static final ObjectMapper JACKSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final Sjf4j RAW = Sjf4j.builder()
-            .jsonBinderFactory(Jackson2Binder::new).exactNumbers(true).build();
+            .jsonProvider(new Jackson2BinderProvider()).exactNumbers(true).build();
 
     private record Fixtures(String schema, SchemaDialect dialect, byte[][] bytes) {
         static Fixtures load(String dataset, ModelState modelState) throws IOException {
