@@ -18,7 +18,7 @@ class GsonBinderProviderTest {
     @Test
     void createsBinderWithSuppliedGson() {
         Gson gson = new GsonBuilder().setStrictness(Strictness.LENIENT).create();
-        BinderProvider provider = GsonBinderProvider.of(gson);
+        BinderProvider provider = new GsonBinderProvider(gson);
 
         GsonBinder binder = assertInstanceOf(GsonBinder.class, provider.create(NodeConfig.DEFAULT));
 
@@ -35,6 +35,6 @@ class GsonBinderProviderTest {
 
     @Test
     void rejectsNullGson() {
-        assertThrows(NullPointerException.class, () -> GsonBinderProvider.of(null));
+        assertThrows(NullPointerException.class, () -> new GsonBinderProvider(null));
     }
 }
