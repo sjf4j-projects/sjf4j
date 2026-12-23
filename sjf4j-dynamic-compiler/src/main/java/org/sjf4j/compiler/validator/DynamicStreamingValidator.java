@@ -34,7 +34,7 @@ public interface DynamicStreamingValidator {
 
     /** Returns whether the supplied parser contains a valid document. */
     default boolean isValid(StreamingParser parser, boolean strictFormat) {
-        throw new UnsupportedOperationException("isValid was not compiled");
+        throw new DynamicStreamingIO.OperationNotCompiledException("isValid");
     }
 
     /** Returns whether the supplied serialized JSON string is valid. */
@@ -72,7 +72,7 @@ public interface DynamicStreamingValidator {
 
     /** Validates the supplied parser document. */
     default void requireValid(StreamingParser parser, boolean strictFormat) {
-        throw new UnsupportedOperationException("requireValid was not compiled");
+        throw new DynamicStreamingIO.OperationNotCompiledException("requireValid");
     }
 
     /** Validates the supplied serialized JSON string. */
