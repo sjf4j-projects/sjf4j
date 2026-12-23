@@ -136,13 +136,13 @@ final class ValidatorCompiler {
                 .append("defaultDialect=org.sjf4j.schema.SchemaDialect.").append(defaultDialect.name())
                 .append(", fallback=").append(fallback);
         if (streaming) source.append(", backend=org.sjf4j.annotation.Backend.").append(backend.name());
-        source.append(")\\n");
+        source.append(")\n");
         if (streaming) {
             source.append("@org.sjf4j.compiler.validator.DynamicBackend(org.sjf4j.annotation.Backend.")
-                    .append(backend.name()).append(")\\n");
+                    .append(backend.name()).append(")\n");
         }
         source.append("public interface ").append(simpleName)
-                .append(" extends ").append(api).append(" {\\n");
+                .append(" extends ").append(api).append(" {\n");
 
         if (streaming) {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
