@@ -31,7 +31,7 @@ public class Sjf4jTest {
 
     @Test
     void exactNumbersIsCopiedAndDoesNotChangeGlobalRuntime() {
-        Sjf4j exact = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).exactNumbers(true).build();
+        Sjf4j exact = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).exactNumbers(true).build();
         Sjf4j copy = Sjf4j.builder(exact).build();
         Sjf4j ordinary = Sjf4j.builder(exact).exactNumbers(false).build();
         assertTrue(exact.nodeConfig().exactNumbers);
@@ -73,7 +73,7 @@ public class Sjf4jTest {
     @Test
     void testYamlBinderFactoryCanSelectSimpleBinder() {
         Sjf4j runtime = Sjf4j.builder()
-                .yamlBinder(SimpleYamlBinder::new)
+                .yamlBinderFactory(SimpleYamlBinder::new)
                 .build();
 
         assertInstanceOf(SimpleYamlBinder.class, runtime.yamlBinder());
