@@ -33,8 +33,22 @@ public final class Fastjson2BinderProvider implements BinderProvider {
     public static BinderProvider of(JSONReader.Context readerContext, JSONWriter.Context writerContext) {
         JSONReader.Context checkedReaderContext = Asserts.notNull(readerContext, "readerContext");
         JSONWriter.Context checkedWriterContext = Asserts.notNull(writerContext, "writerContext");
-        return BinderProvider.of(Format.JSON, 300,
-                config -> new Fastjson2Binder(checkedReaderContext, checkedWriterContext, config));
+        return new BinderProvider() {
+            @Override
+            public Format format() {
+                return Format.JSON;
+            }
+
+            @Override
+            public int priority() {
+                return 300;
+            }
+
+            @Override
+            public Binder<?, ?> create(NodeConfig config) {
+                return new Fastjson2Binder(checkedReaderContext, checkedWriterContext, config);
+            }
+        };
     }
 
     @Override
