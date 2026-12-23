@@ -9,6 +9,7 @@ import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.util.Asserts;
 
+import java.io.IOException;
 import java.io.StringWriter;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -160,6 +161,8 @@ final class ValidatorCompiler {
                 out.line("@Override " + result + " " + method + "(Object value, boolean strictFormat);");
             }
             out.endBlock();
+        } catch (IOException e) {
+            throw new CompilationException("cannot generate validator source", e);
         }
 
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source.toString(), resources);
