@@ -554,13 +554,15 @@ class CompiledValidatorContractProcessorTest {
                         + "org.sjf4j.schema.ValidationResult validate(Model value); }");
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        // The original document is embedded in the generated implementation.
-        // Runtime fallback no longer performs resource lookup or annotation reflection.
+        // The original document remains visible in source comments, while
+        // resource-backed schemas are loaded through the generated class loader.
         assertTrue(generated.contains("// Original JSON Schema"), generated);
         assertTrue(generated.contains("// true"), generated);
+        assertTrue(generated.contains("SchemaLoader.Local("), generated);
+        assertTrue(generated.contains("SchemaPlan.class.getClassLoader()"), generated);
+        assertTrue(generated.contains("loader.load("), generated);
         assertTrue(generated.contains("REGISTRY.index("), generated);
-        assertTrue(generated.contains("JsonSchema.fromJson(schema0.toString())"), generated);
-        assertFalse(generated.contains("SchemaLoader.Local("), generated);
+        assertFalse(generated.contains("StringBuilder schema0"), generated);
         assertFalse(generated.contains("getAnnotation("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> model = loader.loadClass("fixture.Model");
