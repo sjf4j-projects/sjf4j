@@ -714,10 +714,11 @@ class CompiledValidatorContractProcessorTest {
                 CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(generated.contains("getMethod(\"validate\", Object.class, boolean.class)")
-                || generated.contains("getMethod(\"validate\", java.lang.Object.class, boolean.class)"), generated);
-        assertTrue(generated.contains("getMethod(\"check\", Object.class)")
-                || generated.contains("getMethod(\"check\", java.lang.Object.class)"), generated);
+        assertTrue(generated.contains("// Original JSON Schema"), generated);
+        assertTrue(generated.contains("\\\"type\\\":\\\"string\\\""), generated);
+        assertTrue(generated.contains("\\\"minLength\\\":2"), generated);
+        assertFalse(generated.contains("getMethod(\"validate\""), generated);
+        assertFalse(generated.contains("getMethod(\"check\""), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
             Object validator = impl.getConstructor().newInstance();
