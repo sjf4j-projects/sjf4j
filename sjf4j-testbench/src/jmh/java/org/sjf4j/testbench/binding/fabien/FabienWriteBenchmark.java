@@ -87,7 +87,7 @@ public class FabienWriteBenchmark {
     }
 
     @Benchmark
-    public ByteArrayOutputStream writeStream() throws Exception {
+    public ByteArrayOutputStream streamWrite() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         streamWriter.write(value, output);
         return output;
