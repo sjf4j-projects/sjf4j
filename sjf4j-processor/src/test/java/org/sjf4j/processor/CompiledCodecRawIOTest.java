@@ -63,8 +63,8 @@ class CompiledCodecRawIOTest {
                         backend + ": native POJO writer was lost");
             }
             if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
-                assertFalse(generated.contains("generator.nativeGenerator()"), backend);
-                assertTrue(generated.contains("generator.writeString(((String) rawValue));"),
+                assertTrue(generated.contains("generator.nativeGenerator()"), backend);
+                assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"),
                         backend + ": direct Jackson codec string write missing");
                 assertTrue(generated.contains("rawValue == null"), backend);
             }
