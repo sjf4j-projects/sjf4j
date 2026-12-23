@@ -15,7 +15,6 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Threads;
 import org.openjdk.jmh.annotations.Warmup;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
@@ -67,7 +66,6 @@ public class FabienWriteBenchmark {
 
     private Object value;
     private FabienBindings.Writer writer;
-    private FabienBindings.StreamWriter streamWriter;
 
     @Setup(Level.Trial)
     public void setup() throws Exception {
@@ -77,20 +75,6 @@ public class FabienWriteBenchmark {
         writer = FabienBindings.writer(backend, implementation, model, shape);
         FabienFixtures.verifyOutput(backend + "/" + implementation + "/" + model + "/" + shape,
                 fixture, writer.write(value));
-        if ("jackson3".equals(backend)) {
-            streamWriter = FabienBindings.jackson3StreamWriter(implementation, model, shape);
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            streamWriter.write(value, output);
-            FabienFixtures.verifyOutput(backend + "/" + implementation + "/stream/" + model + "/" + shape,
-                    fixture, output.toByteArray());
-        }
-    }
-
-    @Benchmark
-    public ByteArrayOutputStream streamWrite() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        streamWriter.write(value, output);
-        return output;
     }
 
     @Benchmark
