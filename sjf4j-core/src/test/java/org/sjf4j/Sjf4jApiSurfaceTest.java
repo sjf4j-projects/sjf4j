@@ -3,6 +3,7 @@ package org.sjf4j;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.binding.simple.SimpleJsonBinderProvider;
 import org.sjf4j.exception.BindingException;
 
 import java.io.ByteArrayInputStream;
@@ -30,7 +31,7 @@ class Sjf4jApiSurfaceTest {
     @BeforeEach
     void setUp() {
         sjf4j = Sjf4j.builder()
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
     }
 
