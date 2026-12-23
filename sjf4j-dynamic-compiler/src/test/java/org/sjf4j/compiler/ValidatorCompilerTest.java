@@ -6,6 +6,7 @@ import org.sjf4j.NodeConfig;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.compiler.validator.DynamicBackend;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.SchemaDialect;
@@ -60,10 +61,11 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(new StringReader(invalid)));
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         Class<?> declaration = validator.getClass().getInterfaces()[0];
-        assertEquals(2, declaration.getDeclaredMethods().length);
+        assertEquals(1, declaration.getDeclaredMethods().length);
         assertEquals(1, java.util.Arrays.stream(declaration.getDeclaredMethods())
                 .filter(method -> java.lang.reflect.Modifier.isAbstract(method.getModifiers()))
                 .count());
+        assertEquals(Backend.SIMPLE, declaration.getAnnotation(DynamicBackend.class).value());
         assertNotNull(declaration.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
                 .getAnnotation(ValidJsonSchema.class));
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
