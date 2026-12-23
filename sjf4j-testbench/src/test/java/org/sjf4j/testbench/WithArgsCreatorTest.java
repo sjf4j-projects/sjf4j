@@ -30,15 +30,15 @@ public class WithArgsCreatorTest {
     }
 
     private void useJackson2() {
-        sjf4j = Sjf4j.builder().jsonBinder(Jackson2Binder::new).build();
+        sjf4j = Sjf4j.builder().jsonBinderFactory(Jackson2Binder::new).build();
     }
 
     private void useGson() {
-        sjf4j = Sjf4j.builder().jsonBinder(GsonBinder::new).build();
+        sjf4j = Sjf4j.builder().jsonBinderFactory(GsonBinder::new).build();
     }
 
     private void useFastjson2() {
-        sjf4j = Sjf4j.builder().jsonBinder(Fastjson2Binder::new).build();
+        sjf4j = Sjf4j.builder().jsonBinderFactory(Fastjson2Binder::new).build();
     }
 
 
