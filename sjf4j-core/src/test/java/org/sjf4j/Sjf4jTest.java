@@ -56,6 +56,24 @@ public class Sjf4jTest {
         assertNotSame(first.jsonBinder(), Sjf4j.global().jsonBinder());
     }
 
+    @Test
+    void testJsonBinderFactorySelectsSimpleBinderAndReceivesNodeConfig() {
+        Sjf4j runtime = Sjf4j.builder()
+                .exactNumbers(true)
+                .jsonBinder(SimpleJsonBinder::new)
+                .build();
+
+        assertInstanceOf(SimpleJsonBinder.class, runtime.jsonBinder());
+        assertTrue(runtime.nodeConfig().exactNumbers);
+        assertEquals(new java.math.BigDecimal("0.123456789123456789"),
+                runtime.fromJson("0.123456789123456789", Number.class));
+
+        Sjf4j copy = Sjf4j.builder(runtime).build();
+        assertInstanceOf(SimpleJsonBinder.class, copy.jsonBinder());
+        assertEquals(new java.math.BigDecimal("0.123456789123456789"),
+                copy.fromJson("0.123456789123456789", Number.class));
+    }
+
 
 
     // --------- Sample POJO ------------
