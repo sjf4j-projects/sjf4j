@@ -17,12 +17,18 @@ final class DynamicStreamingIO {
         Asserts.notNull(input, "input");
         try (StreamingParser parser = factory.create(validator.inputBinder(), input)) {
             return action.apply(parser);
-        } catch (UnsupportedOperationException failure) {
+        } catch (OperationNotCompiledException failure) {
             throw failure;
         } catch (NodeException failure) {
             throw failure;
         } catch (Exception failure) {
             throw new BindingException("Failed to read validation input", failure);
+        }
+    }
+
+    static final class OperationNotCompiledException extends UnsupportedOperationException {
+        OperationNotCompiledException(String operation) {
+            super(operation + " was not compiled");
         }
     }
 
