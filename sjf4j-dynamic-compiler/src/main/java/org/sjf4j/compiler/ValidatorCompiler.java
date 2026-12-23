@@ -4,6 +4,7 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.compiler.validator.DynamicBinders;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 
@@ -111,6 +112,13 @@ final class ValidatorCompiler {
         Asserts.notNull(defaultDialect, "defaultDialect");
         Asserts.notNull(backend, "backend");
         if (!JavaSourceCompiler.isAvailable()) throw new CompilationException("JDK compiler is unavailable");
+        if (streaming) {
+            try {
+                DynamicBinders.get(backend);
+            } catch (RuntimeException failure) {
+                throw new CompilationException("cannot initialize streaming backend " + backend, failure);
+            }
+        }
 
         String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Map<String, String> resources = new LinkedHashMap<>();
