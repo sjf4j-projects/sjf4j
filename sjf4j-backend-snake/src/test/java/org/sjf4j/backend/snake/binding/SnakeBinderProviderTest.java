@@ -20,7 +20,7 @@ class SnakeBinderProviderTest {
     void createsBinderWithSuppliedOptions() {
         DumperOptions dumperOptions = new DumperOptions();
         dumperOptions.setIndent(4);
-        BinderProvider provider = SnakeBinderProvider.of(new LoaderOptions(), dumperOptions);
+        BinderProvider provider = new SnakeBinderProvider(new LoaderOptions(), dumperOptions);
 
         SnakeBinder binder = assertInstanceOf(SnakeBinder.class, provider.create(NodeConfig.DEFAULT));
 
@@ -41,7 +41,7 @@ class SnakeBinderProviderTest {
         LoaderOptions loaderOptions = new LoaderOptions();
         DumperOptions dumperOptions = new DumperOptions();
 
-        assertThrows(NullPointerException.class, () -> SnakeBinderProvider.of(null, dumperOptions));
-        assertThrows(NullPointerException.class, () -> SnakeBinderProvider.of(loaderOptions, null));
+        assertThrows(NullPointerException.class, () -> new SnakeBinderProvider(null, dumperOptions));
+        assertThrows(NullPointerException.class, () -> new SnakeBinderProvider(loaderOptions, null));
     }
 }
