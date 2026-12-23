@@ -28,8 +28,22 @@ public final class GsonBinderProvider implements BinderProvider {
      */
     public static BinderProvider of(Gson gson) {
         Gson checkedGson = Asserts.notNull(gson, "gson");
-        return BinderProvider.of(Format.JSON, 400,
-                config -> new GsonBinder(checkedGson, config));
+        return new BinderProvider() {
+            @Override
+            public Format format() {
+                return Format.JSON;
+            }
+
+            @Override
+            public int priority() {
+                return 400;
+            }
+
+            @Override
+            public Binder<?, ?> create(NodeConfig config) {
+                return new GsonBinder(checkedGson, config);
+            }
+        };
     }
 
     @Override
