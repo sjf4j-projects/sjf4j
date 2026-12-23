@@ -349,8 +349,8 @@ class DynamicCompilerTest {
             Path interfaceSource = directory.resolve(declaration.getName().replace('.', '/') + ".java");
             Path implementationSource = directory.resolve(implementation.getName().replace('.', '/') + ".java");
 
-            String api = Files.readString(interfaceSource, StandardCharsets.UTF_8);
-            String impl = Files.readString(implementationSource, StandardCharsets.UTF_8);
+            String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
+            String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
             System.out.println("\n===== Generated Validator Interface: " + interfaceSource + " =====");
             System.out.println(api);
             System.out.println("\n===== Generated Validator Implementation: " + implementationSource + " =====");
