@@ -105,7 +105,7 @@ class CompiledBinderNamingTest {
                 assertTrue(generated.contains("_writeBeanUtf162("), backend);
             } else {
                 assertTrue(generated.contains("JACKSON2".equals(backend) ? "_readBeanNative2(" : "_readBean2("), backend);
-                assertTrue(generated.contains("_writeBean2("), backend);
+                assertTrue(generated.contains("_writeBeanNative2("), backend);
             }
             // Only helpers actually used by this graph should survive.
             if ("JACKSON2".equals(backend)) {

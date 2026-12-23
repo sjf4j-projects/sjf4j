@@ -43,9 +43,9 @@ class NativeWriteOperationsTest {
         assertTrue(code.contains("generator.endDocument();"));
         assertFalse(code.contains("generator.start();"));
         assertFalse(code.contains("generator.end();"));
-        assertTrue(code.contains("nativeGenerator.writeFieldName(ID.serializedName);"));
-        assertTrue(code.contains("ID.serializedName"));
-        assertTrue(code.contains("writeMember(nativeGenerator, ID, value);"));
+        assertTrue(code.contains("generator.writeName(ID);"));
+        assertFalse(code.contains("ID.serializedName"));
+        assertTrue(code.contains("writeMember(generator, ID, value);"));
         assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));
@@ -69,8 +69,7 @@ class NativeWriteOperationsTest {
                 continue;
             }
             assertNotNull(ops, backend.name());
-            assertEquals(backend == Backend.JACKSON2 || backend == Backend.JACKSON3
-                            || backend == Backend.FASTJSON2 || backend == Backend.JSONP,
+            assertEquals(backend == Backend.FASTJSON2 || backend == Backend.JSONP,
                     ops.nativeOutput(), backend.name());
             assertEquals(backend == Backend.FASTJSON2, ops.bufferedOutput(), backend.name());
         }
