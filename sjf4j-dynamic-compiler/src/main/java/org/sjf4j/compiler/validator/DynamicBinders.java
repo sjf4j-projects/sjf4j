@@ -1,0 +1,173 @@
+package org.sjf4j.compiler.validator;
+
+import org.sjf4j.NodeConfig;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.binding.Binder;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+
+/**
+ * Shared backend binders used by dynamically compiled streaming validators.
+ *
+ * <p>This class deliberately lives in the dynamic-compiler class loader rather
+ * than in generated class loaders, so validators compiled independently share
+ * the same backend binder. Optional backend types are resolved reflectively
+ * and are not linked unless selected.</p>
+ */
+public final class DynamicBinders {
+
+    private static final Candidate[] AUTO_BACKENDS = {
+            new Candidate(Backend.JACKSON3,
+                    "org.sjf4j.backend.jackson3.binding.Jackson3Binder",
+                    "org.sjf4j.backend.jackson3.binding.Jackson3Parser",
+                    "org.sjf4j.backend.jackson3.binding.Jackson3Generator",
+                    "tools.jackson.core.json.JsonFactory"),
+            new Candidate(Backend.JACKSON2,
+                    "org.sjf4j.backend.jackson2.binding.Jackson2Binder",
+                    "org.sjf4j.backend.jackson2.binding.Jackson2Parser",
+                    "org.sjf4j.backend.jackson2.binding.Jackson2Generator",
+                    "com.fasterxml.jackson.core.JsonFactory"),
+            new Candidate(Backend.GSON,
+                    "org.sjf4j.backend.gson.binding.GsonBinder",
+                    "org.sjf4j.backend.gson.binding.GsonParser",
+                    "org.sjf4j.backend.gson.binding.GsonGenerator",
+                    "com.google.gson.Gson"),
+            new Candidate(Backend.FASTJSON2,
+                    "org.sjf4j.backend.fastjson2.binding.Fastjson2Binder",
+                    "org.sjf4j.backend.fastjson2.binding.Fastjson2Parser",
+                    "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator",
+                    "com.alibaba.fastjson2.JSONReader"),
+            new Candidate(Backend.JSONP,
+                    "org.sjf4j.backend.jsonp.binding.JsonpBinder",
+                    "org.sjf4j.backend.jsonp.binding.JsonpParser",
+                    "org.sjf4j.backend.jsonp.binding.JsonpGenerator",
+                    "jakarta.json.spi.JsonProvider"),
+            new Candidate(Backend.SIMPLE,
+                    "org.sjf4j.binding.simple.SimpleJsonBinder",
+                    "org.sjf4j.binding.simple.SimpleJsonParser",
+                    "org.sjf4j.binding.simple.SimpleJsonGenerator",
+                    null)
+    };
+
+    private DynamicBinders() {
+    }
+
+    /**
+     * Returns the shared exact-number binder for a compiled validator backend.
+     *
+     * <p>{@link Backend#AUTO} follows the same backend order and classpath
+     * visibility checks as the annotation processor.</p>
+     *
+     * @param backend selected backend, or AUTO
+     * @return shared binder instance
+     */
+    public static Binder<?, ?> get(Backend backend) {
+        if (backend == null) throw new NullPointerException("backend");
+        switch (backend) {
+            case AUTO:
+                return AutoHolder.INSTANCE;
+            case JACKSON3:
+                return Jackson3Holder.INSTANCE;
+            case JACKSON2:
+                return Jackson2Holder.INSTANCE;
+            case GSON:
+                return GsonHolder.INSTANCE;
+            case FASTJSON2:
+                return Fastjson2Holder.INSTANCE;
+            case JSONP:
+                return JsonpHolder.INSTANCE;
+            case SIMPLE:
+                return SimpleHolder.INSTANCE;
+            default:
+                throw new IllegalArgumentException("Unsupported streaming JSON backend: " + backend);
+        }
+    }
+
+    private static Binder<?, ?> createAuto() {
+        for (Candidate candidate : AUTO_BACKENDS) {
+            if (candidate.isAvailable()) return create(candidate.binderType);
+        }
+        throw new IllegalStateException("No usable JSON backend is available for DynamicStreamingValidator");
+    }
+
+    private static Binder<?, ?> create(String binderType) {
+        try {
+            Class<?> type = Class.forName(binderType, true, DynamicBinders.class.getClassLoader());
+            Constructor<?> constructor = type.getConstructor(NodeConfig.class);
+            return (Binder<?, ?>) constructor.newInstance(NodeConfig.EXACT_NUMBERS);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Cannot initialize dynamic validator binder " + binderType,
+                    e.getCause());
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw new IllegalStateException("Cannot initialize dynamic validator binder " + binderType, e);
+        }
+    }
+
+    private static final class AutoHolder {
+        private static final Binder<?, ?> INSTANCE = createAuto();
+    }
+
+    private static final class Jackson3Holder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.backend.jackson3.binding.Jackson3Binder");
+    }
+
+    private static final class Jackson2Holder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.backend.jackson2.binding.Jackson2Binder");
+    }
+
+    private static final class GsonHolder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.backend.gson.binding.GsonBinder");
+    }
+
+    private static final class Fastjson2Holder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.backend.fastjson2.binding.Fastjson2Binder");
+    }
+
+    private static final class JsonpHolder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.backend.jsonp.binding.JsonpBinder");
+    }
+
+    private static final class SimpleHolder {
+        private static final Binder<?, ?> INSTANCE =
+                create("org.sjf4j.binding.simple.SimpleJsonBinder");
+    }
+
+    private static final class Candidate {
+        private final Backend backend;
+        private final String binderType;
+        private final String parserType;
+        private final String generatorType;
+        private final String libraryMarkerType;
+
+        private Candidate(Backend backend, String binderType, String parserType,
+                          String generatorType, String libraryMarkerType) {
+            this.backend = backend;
+            this.binderType = binderType;
+            this.parserType = parserType;
+            this.generatorType = generatorType;
+            this.libraryMarkerType = libraryMarkerType;
+        }
+
+        private boolean isAvailable() {
+            ClassLoader loader = DynamicBinders.class.getClassLoader();
+            try {
+                Class<?> binder = Class.forName(binderType, false, loader);
+                Class.forName(parserType, false, loader);
+                Class.forName(generatorType, false, loader);
+                if (libraryMarkerType != null) {
+                    Class.forName(libraryMarkerType, false, loader);
+                }
+                binder.getConstructor();
+                return true;
+            } catch (ClassNotFoundException | NoSuchMethodException | LinkageError ignored) {
+                return false;
+            }
+        }
+    }
+}
