@@ -9,7 +9,7 @@ import org.sjf4j.util.Asserts;
 
 /**
  * Service provider for Gson JSON binding, selected below Jackson and above
- * Fastjson2 by default. {@link #of(Gson)} uses the supplied Gson instance.
+ * Fastjson2 by default. A custom {@link Gson} instance can be supplied to the overloaded constructor.
  */
 public final class GsonBinderProvider implements BinderProvider {
 
@@ -49,6 +49,6 @@ public final class GsonBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new GsonBinder(gson == null ? new Gson() : gson, config);
+        return gson == null ? new GsonBinder(config) : new GsonBinder(gson, config);
     }
 }
