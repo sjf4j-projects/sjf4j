@@ -17,7 +17,7 @@ class Jackson2BinderProviderTest {
     @Test
     void createsBinderWithSuppliedFactory() {
         JsonFactory factory = new JsonFactory().enable(JsonParser.Feature.ALLOW_COMMENTS);
-        BinderProvider provider = Jackson2BinderProvider.of(factory);
+        BinderProvider provider = new Jackson2BinderProvider(factory);
 
         Jackson2Binder binder = assertInstanceOf(Jackson2Binder.class,
                 provider.create(NodeConfig.DEFAULT));
@@ -35,6 +35,6 @@ class Jackson2BinderProviderTest {
 
     @Test
     void rejectsNullFactory() {
-        assertThrows(NullPointerException.class, () -> Jackson2BinderProvider.of(null));
+        assertThrows(NullPointerException.class, () -> new Jackson2BinderProvider(null));
     }
 }

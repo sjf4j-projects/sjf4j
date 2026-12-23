@@ -20,7 +20,7 @@ class Fastjson2BinderProviderTest {
         JSONReader.Context readerContext = JSONFactory.createReadContext(
                 JSONReader.Feature.AllowUnQuotedFieldNames);
         JSONWriter.Context writerContext = JSONFactory.createWriteContext();
-        BinderProvider provider = Fastjson2BinderProvider.of(readerContext, writerContext);
+        BinderProvider provider = new Fastjson2BinderProvider(readerContext, writerContext);
 
         Fastjson2Binder binder = assertInstanceOf(Fastjson2Binder.class,
                 provider.create(NodeConfig.DEFAULT));
@@ -34,7 +34,7 @@ class Fastjson2BinderProviderTest {
                 JSONReader.Feature.AllowUnQuotedFieldNames,
                 JSONReader.Feature.UseLongForInts);
         long features = context.getFeatures();
-        BinderProvider provider = Fastjson2BinderProvider.of(context, JSONFactory.createWriteContext());
+        BinderProvider provider = new Fastjson2BinderProvider(context, JSONFactory.createWriteContext());
         Fastjson2Binder ordinary = (Fastjson2Binder) provider.create(NodeConfig.DEFAULT);
         Fastjson2Binder exact = (Fastjson2Binder) provider.create(NodeConfig.EXACT_NUMBERS);
         assertEquals(features, context.getFeatures());
@@ -90,8 +90,8 @@ class Fastjson2BinderProviderTest {
         JSONReader.Context readerContext = JSONFactory.createReadContext();
         JSONWriter.Context writerContext = JSONFactory.createWriteContext();
 
-        assertThrows(NullPointerException.class, () -> Fastjson2BinderProvider.of(null, writerContext));
-        assertThrows(NullPointerException.class, () -> Fastjson2BinderProvider.of(readerContext, null));
+        assertThrows(NullPointerException.class, () -> new Fastjson2BinderProvider(null, writerContext));
+        assertThrows(NullPointerException.class, () -> new Fastjson2BinderProvider(readerContext, null));
     }
 
     static class Value {

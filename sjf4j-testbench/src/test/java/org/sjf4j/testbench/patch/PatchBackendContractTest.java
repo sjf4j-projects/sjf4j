@@ -6,14 +6,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
-import org.sjf4j.backend.gson.binding.GsonBinder;
-import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
-import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
-import org.sjf4j.backend.jsonp.binding.JsonpBinder;
-import org.sjf4j.binding.Binder;
-import org.sjf4j.binding.simple.SimpleJsonBinder;
-import org.sjf4j.NodeConfig;
+import org.sjf4j.backend.fastjson2.binding.Fastjson2BinderProvider;
+import org.sjf4j.backend.gson.binding.GsonBinderProvider;
+import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
+import org.sjf4j.backend.jackson3.binding.Jackson3BinderProvider;
+import org.sjf4j.backend.jsonp.binding.JsonpBinderProvider;
+import org.sjf4j.binding.BinderProvider;
+import org.sjf4j.binding.simple.SimpleJsonBinderProvider;
 import org.sjf4j.exception.PatchException;
 import org.sjf4j.patch.DiffStrategy;
 import org.sjf4j.patch.JsonPatch;
@@ -21,7 +20,6 @@ import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.patch.Patches;
 
 import java.util.List;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,17 +28,17 @@ class PatchBackendContractTest {
 
     static Stream<Arguments> backends() {
         return Stream.of(
-                backend("Jackson2", Jackson2Binder::new),
-                backend("Jackson3", Jackson3Binder::new),
-                backend("Fastjson2", Fastjson2Binder::new),
-                backend("Gson", GsonBinder::new),
-                backend("JSON-P", JsonpBinder::new),
-                backend("Simple", SimpleJsonBinder::new));
+                backend("Jackson2", new Jackson2BinderProvider()),
+                backend("Jackson3", new Jackson3BinderProvider()),
+                backend("Fastjson2", new Fastjson2BinderProvider()),
+                backend("Gson", new GsonBinderProvider()),
+                backend("JSON-P", new JsonpBinderProvider()),
+                backend("Simple", new SimpleJsonBinderProvider()));
     }
 
-    private static Arguments backend(String name, Function<NodeConfig, ? extends Binder<?, ?>> factory) {
+    private static Arguments backend(String name, BinderProvider provider) {
         Sjf4j sjf4j = Sjf4j.builder()
-                .jsonBinderFactory(factory)
+                .jsonProvider(provider)
                 .includeNulls(true)
                 .build();
         return Arguments.of(name, sjf4j);

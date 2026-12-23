@@ -3,7 +3,6 @@ package org.sjf4j.binding;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.util.Asserts;
 
-import java.util.function.Function;
 
 /**
  * Service provider for binders configured for one SJF4J runtime.
@@ -53,31 +52,6 @@ public interface BinderProvider {
         } catch (ClassNotFoundException ignored) {
             return false;
         }
-    }
-
-    /**
-     * Creates a provider with the supplied format, priority, and binder factory.
-     */
-    static BinderProvider of(Format format, int priority,
-                             Function<NodeConfig, ? extends Binder<?, ?>> factory) {
-        Asserts.notNull(format, "format");
-        Asserts.notNull(factory, "factory");
-        return new BinderProvider() {
-            @Override
-            public Format format() {
-                return format;
-            }
-
-            @Override
-            public Binder<?, ?> create(NodeConfig config) {
-                return factory.apply(config);
-            }
-
-            @Override
-            public int priority() {
-                return priority;
-            }
-        };
     }
 
 }

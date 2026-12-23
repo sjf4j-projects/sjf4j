@@ -10,7 +10,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 
 /**
  * Service provider for YAML binding when SnakeYAML is present. The supplied
- * loader and dumper options are shared across binders created by {@link #of}.
+ * loader and dumper options can be supplied to the overloaded constructor.
  */
 public final class SnakeBinderProvider implements BinderProvider {
 
@@ -18,21 +18,23 @@ public final class SnakeBinderProvider implements BinderProvider {
     private static final boolean AVAILABLE = BinderProvider.isClassAvailable(
             YAML_TYPE, SnakeBinderProvider.class.getClassLoader());
 
+    private final LoaderOptions loaderOptions;
+    private final DumperOptions dumperOptions;
+
     /** Creates a discoverable SnakeYAML provider. */
     public SnakeBinderProvider() {
+        this.loaderOptions = null;
+        this.dumperOptions = null;
     }
 
     /**
-     * Creates a provider that uses the supplied options for every binder it creates.
+     * Creates a provider that uses the supplied SnakeYAML options.
      * @param loaderOptions the shared parser options
      * @param dumperOptions the shared emitter options
-     * @return a YAML binder provider using these options
      */
-    public static BinderProvider of(LoaderOptions loaderOptions, DumperOptions dumperOptions) {
-        LoaderOptions checkedLoaderOptions = Asserts.notNull(loaderOptions, "loaderOptions");
-        DumperOptions checkedDumperOptions = Asserts.notNull(dumperOptions, "dumperOptions");
-        return BinderProvider.of(Format.YAML, 100,
-                config -> new SnakeBinder(checkedLoaderOptions, checkedDumperOptions, config));
+    public SnakeBinderProvider(LoaderOptions loaderOptions, DumperOptions dumperOptions) {
+        this.loaderOptions = Asserts.notNull(loaderOptions, "loaderOptions");
+        this.dumperOptions = Asserts.notNull(dumperOptions, "dumperOptions");
     }
 
     @Override
@@ -52,6 +54,8 @@ public final class SnakeBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new SnakeBinder(new LoaderOptions(), new DumperOptions(), config);
+        return loaderOptions == null
+                ? new SnakeBinder(config)
+                : new SnakeBinder(loaderOptions, dumperOptions, config);
     }
 }

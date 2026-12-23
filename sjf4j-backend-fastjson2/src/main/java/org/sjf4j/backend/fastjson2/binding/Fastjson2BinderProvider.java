@@ -11,8 +11,8 @@ import org.sjf4j.util.Asserts;
 
 /**
  * Service provider for Fastjson2 JSON binding, selected below Gson and above
- * JSON-P by default. {@link #of(JSONReader.Context, JSONWriter.Context)} uses
- * the supplied settings; each binder copies one read context for its numeric policy.
+ * JSON-P by default. Custom reader and writer contexts can be supplied to the
+ * overloaded constructor; each binder copies the read context for its numeric policy.
  */
 public final class Fastjson2BinderProvider implements BinderProvider {
 
@@ -20,21 +20,23 @@ public final class Fastjson2BinderProvider implements BinderProvider {
     private static final boolean AVAILABLE = BinderProvider.isClassAvailable(
             JSON_FACTORY_TYPE, Fastjson2BinderProvider.class.getClassLoader());
 
+    private final JSONReader.Context readerContext;
+    private final JSONWriter.Context writerContext;
+
     /** Creates a discoverable provider with default Fastjson2 contexts. */
     public Fastjson2BinderProvider() {
+        this.readerContext = null;
+        this.writerContext = null;
     }
 
     /**
      * Creates a provider that copies the supplied read context for each binder.
      * @param readerContext the shared Fastjson2 read context
      * @param writerContext the shared Fastjson2 write context
-     * @return a JSON binder provider using these contexts
      */
-    public static BinderProvider of(JSONReader.Context readerContext, JSONWriter.Context writerContext) {
-        JSONReader.Context checkedReaderContext = Asserts.notNull(readerContext, "readerContext");
-        JSONWriter.Context checkedWriterContext = Asserts.notNull(writerContext, "writerContext");
-        return BinderProvider.of(Format.JSON, 300,
-                config -> new Fastjson2Binder(checkedReaderContext, checkedWriterContext, config));
+    public Fastjson2BinderProvider(JSONReader.Context readerContext, JSONWriter.Context writerContext) {
+        this.readerContext = Asserts.notNull(readerContext, "readerContext");
+        this.writerContext = Asserts.notNull(writerContext, "writerContext");
     }
 
     @Override
@@ -54,6 +56,8 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Fastjson2Binder(JSONFactory.createReadContext(), JSONFactory.createWriteContext(), config);
+        return readerContext == null
+                ? new Fastjson2Binder(config)
+                : new Fastjson2Binder(readerContext, writerContext, config);
     }
 }
