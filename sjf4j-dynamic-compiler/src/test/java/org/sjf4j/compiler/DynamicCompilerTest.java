@@ -327,6 +327,37 @@ class DynamicCompilerTest {
     }
 
     @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void printsGeneratedStreamingValidatorSources(@TempDir Path directory) throws Exception {
+        String property = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, directory.toString());
+
+            String schema = "{\\"anyOf\\":[{\\"properties\\":{\\"a\\":true}},"
+                    + "{\\"properties\\":{\\"b\\":true}}],"
+                    + "\\"unevaluatedProperties\\":false}";
+            DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(
+                    schema, "", SchemaDialect.DRAFT_2019_09, Backend.JACKSON2, true);
+
+            Class<?> implementation = validator.getClass();
+            Class<?> declaration = implementation.getInterfaces()[0];
+            Path interfaceSource = directory.resolve(declaration.getName().replace('.', '/') + ".java");
+            Path implementationSource = directory.resolve(implementation.getName().replace('.', '/') + ".java");
+
+            String api = Files.readString(interfaceSource, StandardCharsets.UTF_8);
+            String impl = Files.readString(implementationSource, StandardCharsets.UTF_8);
+            System.out.println("\\n===== Generated Validator Interface: " + interfaceSource + " =====");
+            System.out.println(api);
+            System.out.println("\\n===== Generated Validator Implementation: " + implementationSource + " =====");
+            System.out.println(impl);
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
+    }
+
+    @Test
     void strictFormatIsPassedThrough() {
         TestValidator validator = compile(
                 "{\"type\":\"string\",\"format\":\"email\"}");
