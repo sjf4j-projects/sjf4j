@@ -24,7 +24,7 @@ public interface DynamicStreamingValidator {
      * Generated validator interfaces override this default method.
      */
     default Binder<?, ?> inputBinder() {
-        throw new UnsupportedOperationException("no input binder is configured");
+        return DynamicBinders.get(getClass());
     }
 
     default boolean isValid(@Input String json) { return isValid(json, false); }
