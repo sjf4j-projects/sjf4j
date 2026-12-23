@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Added `WireValue` for pre-serialized values in Runtime and Compiled binding, with backend-dependent streaming read and write support without OBNT materialization.
+
 
 ## [1.5.5] - 2026.12.19
 
