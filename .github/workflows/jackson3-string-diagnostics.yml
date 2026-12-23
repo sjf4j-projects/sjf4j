@@ -22,10 +22,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build the Jackson 3.2.4 benchmark jar
         run: ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :sjf4j-testbench:jmhJar -Pjackson3JmhVersion=3.2.4
+      - name: Build and verify the buffer-32 candidate
+        run: bash scripts/jackson3-diagnostics/build-candidate.sh sjf4j-testbench/build/libs/*-jmh.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: jackson3-diagnostics-jmh
-          path: sjf4j-testbench/build/libs/*-jmh.jar
+          name: jackson3-diagnostics-jars
+          path: |
+            sjf4j-testbench/build/libs/*-jmh.jar
+            sjf4j-testbench/build/libs/jackson3-buffer-32.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -33,7 +37,7 @@ jobs:
     name: ${{ matrix.arch }}
     needs: build-jmh
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +53,7 @@ jobs:
           java-version: '25'
       - uses: actions/download-artifact@v8
         with:
-          name: jackson3-diagnostics-jmh
+          name: jackson3-diagnostics-jars
           path: benchmark-jar
       - name: Record environment and run JMH
         shell: bash
@@ -69,17 +73,57 @@ jobs:
           } > results/environment.txt 2>&1
 
           options=(-f 3 -wi 5 -i 5 -w 500ms -r 500ms -t 1 -foe true -prof gc -rf json)
-          java -Xms2g -Xmx2g -jar "${jars[0]}" Jackson3StringLoopBenchmark \
-            -p shape=flat,nested -p content=original,escaped,nonAscii \
-            "${options[@]}" -rff results/core.json | tee results/core.log
-
           stream='FabienStreamWriteBenchmark\.(jacksonNativeUnsorted|sjf4jCompiled|sjf4jCompiledPortable)$'
-          java -Xms2g -Xmx2g -jar "${jars[0]}" "$stream" \
-            -p sizeKb=10 -p fixture=full -p seed=12345,324,43201 \
-            "${options[@]}" -rff results/users.json | tee results/users.log
-          java -Xms2g -Xmx2g -jar "${jars[0]}" "$stream" \
-            -p sizeKb=10 -p fixture=noTags,noFriends -p seed=12345 \
-            "${options[@]}" -rff results/ablation.json | tee results/ablation.log
+          candidate=benchmark-jar/jackson3-buffer-32.jar
+          test -f "$candidate"
+          for variant in baseline buffer-32; do
+            out="results/$variant"
+            mkdir -p "$out"
+            classpath="${jars[0]}"
+            if [[ $variant == buffer-32 ]]; then
+              classpath="$candidate:$classpath"
+            fi
+            jmh=(java -Xms2g -Xmx2g -cp "$classpath" org.openjdk.jmh.Main)
+            "${jmh[@]}" Jackson3StringLoopBenchmark \
+              -p shape=flat,nested -p content=original,longAscii,escaped,nonAscii,nonAsciiTail \
+              "${options[@]}" -rff "$out/core.json" | tee "$out/core.log"
+            "${jmh[@]}" "$stream" \
+              -p sizeKb=10 -p fixture=full -p seed=12345,324,43201 \
+              "${options[@]}" -rff "$out/users.json" | tee "$out/users.log"
+            "${jmh[@]}" 'FabienWriteBenchmark\.write$' \
+              -p backend=jackson3 -p implementation=native,compiled -p model=users,clients \
+              -p shape=pojo -p sizeKb=10 -p seed=12345 \
+              "${options[@]}" -rff "$out/bytes.json" | tee "$out/bytes.log"
+          done
+      - name: Summarize baseline and candidate
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          def rows(variant, case):
+              path = Path("results") / variant / f"{case}.json"
+              return {(row["benchmark"], tuple(sorted(row["params"].items()))): row["primaryMetric"]
+                      for row in json.loads(path.read_text())}
+
+          for case in ("users", "bytes", "core"):
+              baseline = rows("baseline", case)
+              candidate = rows("buffer-32", case)
+              assert baseline.keys() == candidate.keys()
+              print(f"### {case}")
+              print()
+              print("| Benchmark | Parameters | Baseline | Buffer-32 | Speed ratio |")
+              print("| --- | --- | ---: | ---: | ---: |")
+              for key, old in baseline.items():
+                  new = candidate[key]
+                  unit = old["scoreUnit"]
+                  ratio = new["score"] / old["score"] if unit == "ops/s" else old["score"] / new["score"]
+                  name = key[0].rsplit(".", 1)[-1]
+                  params = ", ".join(f"{k}={v}" for k, v in key[1])
+                  print(f"| {name} | {params} | {old['score']:,.2f} {unit} | {new['score']:,.2f} {unit} | {ratio:.3f}x |")
+              print()
+          PY
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

@@ -1,0 +1,17 @@
+--- a/tools/jackson/core/json/UTF8JsonGenerator.java
++++ b/tools/jackson/core/json/UTF8JsonGenerator.java
+@@ -535,7 +535,13 @@
+             _flushBuffer();
+         }
+         _outputBuffer[_outputTail++] = _quoteChar;
+-        _writeStringSegment(text, 0, len); // we checked space already above
++        if (len <= 32 && len <= _charBufferLength) {
++            char[] buffer = _charBuffer;
++            text.getChars(0, len, buffer, 0);
++            _writeStringSegment(buffer, 0, len);
++        } else {
++            _writeStringSegment(text, 0, len);
++        }
+         if (_outputTail >= _outputEnd) {
+             _flushBuffer();
+         }

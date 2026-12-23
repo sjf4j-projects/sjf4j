@@ -110,6 +110,20 @@ Keep individual fork scores: on HotSpot/AArch64 the same generated binder can
 produce both fast and slow forks. Use inlining controls only to diagnose those
 differences, and benchmark any candidate with default JVM settings.
 
+The `buffer-32` experiment reuses Jackson Core's existing character buffer for
+strings up to 32 characters. Build and check the candidate against the 3.2.4
+jar, then run the same benchmark selections with both classpaths:
+
+```shell
+bash scripts/jackson3-diagnostics/build-candidate.sh "$JAR"
+CANDIDATE="$(dirname "$JAR")/jackson3-buffer-32.jar"
+java -cp "$CANDIDATE:$JAR" org.openjdk.jmh.Main Jackson3StringLoopBenchmark \
+  -p shape=flat,nested -p content=original,longAscii,escaped,nonAscii,nonAsciiTail -prof gc
+```
+
+The diagnostic workflow runs both versions on each x64 and arm64 runner and
+records the per-runner A/B ratios. The candidate jar is for experiments only.
+
 ### Streaming Pointer navigation — PR #692
 
 [Same-runner diagnostic](https://github.com/sjf4j-projects/sjf4j/actions/runs/49454626893)
