@@ -4,7 +4,7 @@ import tools.jackson.core.io.SerializedString;
 
 /** Prepared string value for repeated writes, such as enum constants. */
 public final class Jackson3CompiledString {
-    final SerializedString serialized;
+    public final SerializedString serialized;
 
     /**
      * Prepares a non-null string value.
