@@ -28,7 +28,7 @@ public class PatchApplyComparisonBenchmark {
 
     private static final ObjectMapper JACKSON = new ObjectMapper();
     private static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonBinder(Jackson2Binder::new).build();
+            .jsonBinderFactory(Jackson2Binder::new).build();
     private Object source;
     private JsonNode nativeSource;
     private JsonPatch forward, roundTrip, nativeForward, nativeRoundTrip;
