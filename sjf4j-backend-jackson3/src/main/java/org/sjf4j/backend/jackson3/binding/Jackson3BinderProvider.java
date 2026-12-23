@@ -9,7 +9,7 @@ import tools.jackson.core.json.JsonFactory;
 
 /**
  * Service provider for Jackson 3 JSON binding, the highest-priority built-in
- * JSON backend. {@link #of(JsonFactory)} uses a rebuilt copy of the factory.
+ * JSON backend. A custom {@link JsonFactory} can be supplied to the overloaded constructor.
  */
 public final class Jackson3BinderProvider implements BinderProvider {
 
@@ -49,7 +49,7 @@ public final class Jackson3BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Jackson3Binder(factory == null ? new JsonFactory() : factory, config);
+        return factory == null ? new Jackson3Binder(config) : new Jackson3Binder(factory, config);
     }
 
 }
