@@ -12,6 +12,7 @@ import org.sjf4j.backend.gson.binding.GsonBinder;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.annotation.node.NodeCreator;
 import org.sjf4j.annotation.node.NodeProperty;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
 
 import java.util.stream.Stream;
 
@@ -22,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class WithArgsCreatorTest {
 
-private Sjf4j sjf4j = Sjf4j.global();
+    private Sjf4j sjf4j = Sjf4j.global();
 
     private void useSimpleJson() {
         sjf4j = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
