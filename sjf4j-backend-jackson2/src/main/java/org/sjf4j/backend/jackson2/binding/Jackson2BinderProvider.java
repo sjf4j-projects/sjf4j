@@ -28,8 +28,22 @@ public final class Jackson2BinderProvider implements BinderProvider {
      */
     public static BinderProvider of(JsonFactory factory) {
         JsonFactory checkedFactory = Asserts.notNull(factory, "factory");
-        return BinderProvider.of(Format.JSON, 500,
-                config -> new Jackson2Binder(checkedFactory, config));
+        return new BinderProvider() {
+            @Override
+            public Format format() {
+                return Format.JSON;
+            }
+
+            @Override
+            public int priority() {
+                return 500;
+            }
+
+            @Override
+            public Binder<?, ?> create(NodeConfig config) {
+                return new Jackson2Binder(checkedFactory, config);
+            }
+        };
     }
 
     @Override
