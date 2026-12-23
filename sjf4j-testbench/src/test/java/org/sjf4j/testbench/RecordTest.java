@@ -30,7 +30,7 @@ public class RecordTest {
     // Direct source: creators/CreatorNullPrimitivesTest#testRecordAbsentPrimitivesShouldDefault.
     @Test
     public void creatorRecordAbsentPrimitivesUseJavaDefaults() {
-        Sjf4j sjf4j = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
+        Sjf4j sjf4j = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
         PrimitiveRecord record = sjf4j.fromJson("{\"second\":42,\"enabled\":true}", PrimitiveRecord.class);
         assertEquals(0, record.first());
         assertEquals(42, record.second());
