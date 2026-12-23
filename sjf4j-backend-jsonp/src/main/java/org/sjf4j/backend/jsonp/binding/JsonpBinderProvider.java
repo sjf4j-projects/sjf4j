@@ -11,7 +11,7 @@ import org.sjf4j.util.Asserts;
 /**
  * Service provider for JSON-P binding. Availability requires a JSON-P
  * implementation, not just the Jakarta API; this is the lowest-priority
- * optional JSON backend.
+ * optional JSON backend. A custom {@link JsonProvider} can be supplied to the overloaded constructor.
  */
 public final class JsonpBinderProvider implements BinderProvider {
 
@@ -53,7 +53,9 @@ public final class JsonpBinderProvider implements BinderProvider {
         if (provider == null && !AVAILABLE) {
             throw new IllegalStateException("no Jakarta JSON-P implementation available; add a JSON-P provider");
         }
-        return new JsonpBinder(provider == null ? JsonProvider.provider() : provider, config);
+        return provider == null
+                ? new JsonpBinder(config)
+                : new JsonpBinder(provider, config);
     }
 
     private static boolean detectAvailability() {
