@@ -6,8 +6,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
-import org.sjf4j.binding.simple.SimpleJsonBinder;
-import org.sjf4j.binding.simple.SimpleYamlBinder;
+import org.sjf4j.binding.simple.SimpleJsonBinderProvider;
+import org.sjf4j.binding.simple.SimpleYamlBinderProvider;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 
@@ -31,7 +31,7 @@ public class Sjf4jTest {
 
     @Test
     void exactNumbersIsCopiedAndDoesNotChangeGlobalRuntime() {
-        Sjf4j exact = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).exactNumbers(true).build();
+        Sjf4j exact = Sjf4j.builder().jsonProvider(new SimpleJsonBinderProvider()).exactNumbers(true).build();
         Sjf4j copy = Sjf4j.builder(exact).build();
         Sjf4j ordinary = Sjf4j.builder(exact).exactNumbers(false).build();
         assertTrue(exact.nodeConfig().exactNumbers);
@@ -45,7 +45,7 @@ public class Sjf4jTest {
 
     @Test
     void testExplicitJsonBinderCreatesIsolatedRuntime() {
-        Sjf4j first = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
+        Sjf4j first = Sjf4j.builder().jsonProvider(new SimpleJsonBinderProvider()).build();
         Sjf4j second = Sjf4j.builder().build();
 
         assertNotSame(first.jsonBinder(), second.jsonBinder());
@@ -53,10 +53,10 @@ public class Sjf4jTest {
     }
 
     @Test
-    void testJsonBinderFactorySelectsSimpleBinderAndReceivesNodeConfig() {
+    void testJsonProviderSelectsSimpleBinderAndReceivesNodeConfig() {
         Sjf4j runtime = Sjf4j.builder()
                 .exactNumbers(true)
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
 
         assertInstanceOf(SimpleJsonBinder.class, runtime.jsonBinder());
@@ -71,9 +71,9 @@ public class Sjf4jTest {
     }
 
     @Test
-    void testYamlBinderFactoryCanSelectSimpleBinder() {
+    void testYamlProviderCanSelectSimpleBinder() {
         Sjf4j runtime = Sjf4j.builder()
-                .yamlBinderFactory(SimpleYamlBinder::new)
+                .yamlProvider(new SimpleYamlBinderProvider())
                 .build();
 
         assertInstanceOf(SimpleYamlBinder.class, runtime.yamlBinder());
@@ -189,7 +189,7 @@ public class Sjf4jTest {
     @Test
     void testBuilderCreatesUsableRuntime() {
         Sjf4j runtime = Sjf4j.builder()
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
 
         JsonObject user = runtime.fromJson("{\"name\":\"han\",\"age\":18}", JsonObject.class);
@@ -301,7 +301,7 @@ public class Sjf4jTest {
         long epochMillis = instant.toEpochMilli();
 
         Sjf4j runtime = Sjf4j.builder()
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .valueFormat(Instant.class, "epochMillis")
                 .build();
 
@@ -318,7 +318,7 @@ public class Sjf4jTest {
 
         Sjf4j runtime = Sjf4j.builder()
                 .valueFormat(Instant.class, "epochMillis")
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
 
         assertEquals(String.valueOf(epochMillis), runtime.toJsonString(instant));
@@ -331,7 +331,7 @@ public class Sjf4jTest {
         long epochMillis = instant.toEpochMilli();
 
         Sjf4j runtime = Sjf4j.builder()
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .valueFormat(Instant.class, "epochMillis")
                 .build();
 
@@ -346,7 +346,7 @@ public class Sjf4jTest {
 
         Sjf4j runtime = Sjf4j.builder()
                 .includeNulls(false)
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
 
         JsonObject json = runtime.fromJson(runtime.toJsonString(holder), JsonObject.class);
@@ -361,7 +361,7 @@ public class Sjf4jTest {
 
         Sjf4j base = Sjf4j.builder()
                 .includeNulls(false)
-                .jsonBinderFactory(SimpleJsonBinder::new)
+                .jsonProvider(new SimpleJsonBinderProvider())
                 .build();
         Sjf4j derived = Sjf4j.builder(base).build();
 
