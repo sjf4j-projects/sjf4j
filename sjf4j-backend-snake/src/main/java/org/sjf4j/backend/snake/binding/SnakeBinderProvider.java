@@ -10,7 +10,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 
 /**
  * Service provider for YAML binding when SnakeYAML is present. The supplied
- * loader and dumper options are shared across binders created by {@link #of}.
+ * loader and dumper options can be supplied to the overloaded constructor.
  */
 public final class SnakeBinderProvider implements BinderProvider {
 
@@ -54,8 +54,8 @@ public final class SnakeBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new SnakeBinder(
-                loaderOptions == null ? new LoaderOptions() : loaderOptions,
-                dumperOptions == null ? new DumperOptions() : dumperOptions, config);
+        return loaderOptions == null
+                ? new SnakeBinder(config)
+                : new SnakeBinder(loaderOptions, dumperOptions, config);
     }
 }
