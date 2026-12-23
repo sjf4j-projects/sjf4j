@@ -6,10 +6,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
-import org.sjf4j.exception.BindingException;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.binding.simple.SimpleYamlBinder;
+import org.sjf4j.exception.BindingException;
+import org.sjf4j.exception.NodeException;
 
 import java.time.Instant;
 import java.util.List;
@@ -78,7 +78,7 @@ public class Sjf4jTest {
 
         assertInstanceOf(SimpleYamlBinder.class, runtime.yamlBinder());
         assertThrows(BindingException.class, () -> runtime.fromYaml("name: Alice"));
-        
+
         Sjf4j copy = Sjf4j.builder(runtime).build();
         assertInstanceOf(SimpleYamlBinder.class, copy.yamlBinder());
     }
