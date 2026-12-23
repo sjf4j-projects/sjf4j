@@ -61,7 +61,7 @@ public final class DynamicBinders {
                         throw new IllegalArgumentException("missing dynamic backend marker on "
                                 + validatorType.getName());
                     }
-                    return new ValidatorMetadata(get(marker.value()),
+                    return new ValidatorMetadata(getBackend(marker.value()),
                             isImplemented(validatorType, "isValid"),
                             isImplemented(validatorType, "requireValid"));
                 }
@@ -141,7 +141,7 @@ public final class DynamicBinders {
      * @param backend selected backend, or AUTO
      * @return shared binder instance
      */
-    public static Binder<?, ?> get(Backend backend) {
+    public static Binder<?, ?> getBackend(Backend backend) {
         if (backend == null) throw new NullPointerException("backend");
         switch (backend) {
             case AUTO:
