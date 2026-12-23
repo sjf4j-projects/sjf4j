@@ -18,7 +18,7 @@ class JsonpBinderProviderTest {
 
     @Test
     void createsBinderWithSuppliedJsonProvider() {
-        BinderProvider provider = JsonpBinderProvider.of(JsonProvider.provider());
+        BinderProvider provider = new JsonpBinderProvider(JsonProvider.provider());
 
         JsonpBinder binder = assertInstanceOf(JsonpBinder.class, provider.create(NodeConfig.DEFAULT));
 
@@ -54,6 +54,6 @@ class JsonpBinderProviderTest {
 
     @Test
     void rejectsNullJsonProvider() {
-        assertThrows(NullPointerException.class, () -> JsonpBinderProvider.of(null));
+        assertThrows(NullPointerException.class, () -> new JsonpBinderProvider(null));
     }
 }
