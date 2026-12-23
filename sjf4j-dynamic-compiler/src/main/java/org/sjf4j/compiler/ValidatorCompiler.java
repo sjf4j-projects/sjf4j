@@ -17,8 +17,6 @@ import java.util.UUID;
 /** Compiles JSON Schemas into specialized validators in the running JVM. */
 final class ValidatorCompiler {
     private static final String PACKAGE = "org.sjf4j.compiler.validator.generated";
-    private static final String ROOT = "org/sjf4j/compiler/validator/generated/schema.json";
-    private static final String EXTERNAL = "org/sjf4j/compiler/validator/generated/external.json";
 
     private ValidatorCompiler() {}
 
@@ -124,12 +122,15 @@ final class ValidatorCompiler {
         }
 
         String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String resourceRoot = PACKAGE.replace('.', '/') + "/" + simpleName;
+        String schemaPath = resourceRoot + "/schema.json";
+        String externalPath = resourceRoot + "/external.json";
         Map<String, String> resources = new LinkedHashMap<>();
-        resources.put(ROOT, schema);
+        resources.put(schemaPath, schema);
         String external = "";
         if (!externalSchemas.isEmpty()) {
-            resources.put(EXTERNAL, externalSchemas);
-            external = ", externalSchemasRef=\"classpath:/" + EXTERNAL + "\"";
+            resources.put(externalPath, externalSchemas);
+            external = ", externalSchemasRef=\"classpath:/" + externalPath + "\"";
         }
 
         String api = apiType(streaming);
@@ -151,7 +152,7 @@ final class ValidatorCompiler {
                         + "org.sjf4j.compiler.validator.DynamicBinders.get("
                         + "org.sjf4j.annotation.Backend." + backend.name() + ");");
                 out.line("@Override default org.sjf4j.binding.Binder<?, ?> inputBinder() { return BINDER; }");
-                appendSchemaAnnotation(out, external);
+                appendSchemaAnnotation(out, schemaPath, external);
                 out.line(result + " " + method
                         + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);");
             } else {
@@ -171,9 +172,9 @@ final class ValidatorCompiler {
         }
     }
 
-    private static void appendSchemaAnnotation(JavaWriter source, String external) {
+    private static void appendSchemaAnnotation(JavaWriter source, String schemaPath, String external) {
         source.line("@org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
-                + ROOT + "\"" + external + ")");
+                + schemaPath + "\"" + external + ")");
     }
 
     private static String apiType(boolean streaming) {
