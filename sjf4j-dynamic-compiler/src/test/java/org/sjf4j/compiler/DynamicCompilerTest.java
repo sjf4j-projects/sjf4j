@@ -351,6 +351,11 @@ class DynamicCompilerTest {
 
             String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
             String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
+            assertTrue(api.contains("ref=\\"classpath:/"), api);
+            assertTrue(impl.contains("SchemaLoader.Local("), impl);
+            assertTrue(impl.contains("SchemaPlan.class.getClassLoader()"), impl);
+            assertTrue(impl.contains("loader.load("), impl);
+            assertFalse(impl.contains("StringBuilder schema0"), impl);
             System.out.println("\n===== Generated Validator Interface: " + interfaceSource + " =====");
             System.out.println(api);
             System.out.println("\n===== Generated Validator Implementation: " + implementationSource + " =====");
