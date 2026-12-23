@@ -32,7 +32,7 @@ jobs:
           java -version >> build/performance/jackson3-stream/runner.txt 2>&1
           git rev-parse HEAD >> build/performance/jackson3-stream/runner.txt
           JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' | head -n 1)"
-          java -jar "$JAR" 'org.sjf4j.testbench.binding.fabien.Fabien(Stream)?WriteBenchmark\\.write$' \
+          java -jar "$JAR" 'org.sjf4j.testbench.binding.fabien.Fabien(Stream)?WriteBenchmark\.write$' \
             -p backend=jackson3 -p implementation=compiled,native,blackbird \
             -p model=users -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \
             -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
