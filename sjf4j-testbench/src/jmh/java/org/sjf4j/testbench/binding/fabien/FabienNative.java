@@ -26,6 +26,7 @@ import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Representer;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
@@ -50,9 +51,11 @@ final class FabienNative {
 
     private static final ObjectMapper JACKSON2 = jackson2(false);
     private static final ObjectMapper JACKSON2_BLACKBIRD = jackson2(true);
-    private static final JsonMapper JACKSON3 = new JsonMapper();
+    private static final JsonMapper JACKSON3 = JsonMapper.builder()
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
     private static final JsonMapper JACKSON3_BLACKBIRD = JsonMapper.builder()
-            .addModule(new tools.jackson.module.blackbird.BlackbirdModule()).build();
+            .addModule(new tools.jackson.module.blackbird.BlackbirdModule())
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
     private static final Gson GSON = new GsonBuilder()
             // Gson defaults Object/Map numbers to Double, losing 64-bit ID
             // precision. Preserve integral literals as Long in the native Map path.
