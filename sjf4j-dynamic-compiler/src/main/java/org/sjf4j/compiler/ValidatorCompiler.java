@@ -114,7 +114,8 @@ final class ValidatorCompiler {
         if (!JavaSourceCompiler.isAvailable()) throw new CompilationException("JDK compiler is unavailable");
         if (streaming) {
             try {
-                DynamicBinders.getBackend(backend);
+                backend = DynamicBinders.resolve(backend);
+                DynamicBinders.get(backend);
             } catch (RuntimeException failure) {
                 throw new CompilationException("cannot initialize streaming backend " + backend, failure);
             }
@@ -130,6 +131,7 @@ final class ValidatorCompiler {
         }
 
         String api = apiType(streaming);
+        if (streaming) api += operation == Operation.IS_VALID ? ".Checking" : ".Requiring";
         StringBuilder source = new StringBuilder()
                 .append("package ").append(PACKAGE).append(";\n")
                 .append("@org.sjf4j.annotation.schema.CompiledValidator(")
@@ -137,14 +139,14 @@ final class ValidatorCompiler {
                 .append(", fallback=").append(fallback);
         if (streaming) source.append(", backend=org.sjf4j.annotation.Backend.").append(backend.name());
         source.append(")\n");
-        if (streaming) {
-            source.append("@org.sjf4j.compiler.validator.DynamicBackend(org.sjf4j.annotation.Backend.")
-                    .append(backend.name()).append(")\n");
-        }
         source.append("public interface ").append(simpleName)
                 .append(" extends ").append(api).append(" {\n");
 
         if (streaming) {
+            source.append("  org.sjf4j.binding.Binder<?, ?> BINDER = ")
+                    .append("org.sjf4j.compiler.validator.DynamicBinders.get(org.sjf4j.annotation.Backend.")
+                    .append(backend.name()).append(");\n")
+                    .append("  @Override default org.sjf4j.binding.Binder<?, ?> inputBinder() { return BINDER; }\n");
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
             appendSchemaAnnotation(source, external);
