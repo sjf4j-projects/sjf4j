@@ -17,33 +17,19 @@ public final class Jackson2BinderProvider implements BinderProvider {
     private static final boolean AVAILABLE = BinderProvider.isClassAvailable(
             JSON_FACTORY_TYPE, Jackson2BinderProvider.class.getClassLoader());
 
+    private final JsonFactory factory;
+
     /** Creates a discoverable provider with a default Jackson 2 factory. */
     public Jackson2BinderProvider() {
+        this.factory = null;
     }
 
     /**
-     * Creates a provider that uses {@code factory} for every binder it creates.
+     * Creates a provider that uses the supplied Jackson 2 factory.
      * @param factory the shared Jackson 2 factory, configured in place
-     * @return a JSON binder provider using this factory
      */
-    public static BinderProvider of(JsonFactory factory) {
-        JsonFactory checkedFactory = Asserts.notNull(factory, "factory");
-        return new BinderProvider() {
-            @Override
-            public Format format() {
-                return Format.JSON;
-            }
-
-            @Override
-            public int priority() {
-                return 500;
-            }
-
-            @Override
-            public Binder<?, ?> create(NodeConfig config) {
-                return new Jackson2Binder(checkedFactory, config);
-            }
-        };
+    public Jackson2BinderProvider(JsonFactory factory) {
+        this.factory = Asserts.notNull(factory, "factory");
     }
 
     @Override
@@ -63,7 +49,7 @@ public final class Jackson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Jackson2Binder(new JsonFactory(), config);
+        return new Jackson2Binder(factory == null ? new JsonFactory() : factory, config);
     }
 
 }
