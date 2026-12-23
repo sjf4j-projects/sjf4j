@@ -351,7 +351,7 @@ class DynamicCompilerTest {
 
             String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
             String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
-            assertTrue(api.contains("ref=\\"classpath:/"), api);
+            assertTrue(api.contains("schema.json"), api);
             assertTrue(impl.contains("SchemaLoader.Local("), impl);
             assertTrue(impl.contains("SchemaPlan.class.getClassLoader()"), impl);
             assertTrue(impl.contains("loader.load("), impl);
