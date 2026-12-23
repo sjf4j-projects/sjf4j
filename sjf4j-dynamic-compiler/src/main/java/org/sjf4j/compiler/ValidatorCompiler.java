@@ -131,7 +131,7 @@ final class ValidatorCompiler {
         }
 
         String api = apiType(streaming);
-        if (streaming) api += operation == Operation.IS_VALID ? ".Checking" : ".Requiring";
+        if (streaming) api += operation == Operation.IS_VALID ? ".IsValid" : ".RequireValid";
         StringBuilder source = new StringBuilder()
                 .append("package ").append(PACKAGE).append(";\n")
                 .append("@org.sjf4j.annotation.schema.CompiledValidator(")
