@@ -136,8 +136,13 @@ final class ValidatorCompiler {
                 .append("defaultDialect=org.sjf4j.schema.SchemaDialect.").append(defaultDialect.name())
                 .append(", fallback=").append(fallback);
         if (streaming) source.append(", backend=org.sjf4j.annotation.Backend.").append(backend.name());
-        source.append(")\npublic interface ").append(simpleName)
-                .append(" extends ").append(api).append(" {\n");
+        source.append(")\\n");
+        if (streaming) {
+            source.append("@org.sjf4j.compiler.validator.DynamicBackend(org.sjf4j.annotation.Backend.")
+                    .append(backend.name()).append(")\\n");
+        }
+        source.append("public interface ").append(simpleName)
+                .append(" extends ").append(api).append(" {\\n");
 
         if (streaming) {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
@@ -145,10 +150,7 @@ final class ValidatorCompiler {
             appendSchemaAnnotation(source, external);
             source.append("  ").append(result).append(' ').append(method)
                     .append("(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);\n");
-            source.append("  @Override default org.sjf4j.binding.Binder<?, ?> inputBinder() {\n")
-                    .append("    return org.sjf4j.compiler.validator.DynamicBinders.get(org.sjf4j.annotation.Backend.")
-                    .append(backend.name()).append(");\n")
-                    .append("  }\n");
+
         } else {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
