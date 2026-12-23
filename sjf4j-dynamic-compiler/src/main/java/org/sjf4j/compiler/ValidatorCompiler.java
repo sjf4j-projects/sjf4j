@@ -4,6 +4,7 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.compiler.validator.DynamicBinders;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
@@ -11,6 +12,7 @@ import org.sjf4j.compiler.validator.DynamicValidator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.io.StringWriter;
 
 /** Compiles JSON Schemas into specialized validators in the running JVM. */
 final class ValidatorCompiler {
@@ -132,35 +134,32 @@ final class ValidatorCompiler {
 
         String api = apiType(streaming);
         if (streaming) api += operation == Operation.IS_VALID ? ".IsValid" : ".RequireValid";
-        StringBuilder source = new StringBuilder()
-                .append("package ").append(PACKAGE).append(";\n")
-                .append("@org.sjf4j.annotation.schema.CompiledValidator(")
-                .append("defaultDialect=org.sjf4j.schema.SchemaDialect.").append(defaultDialect.name())
-                .append(", fallback=").append(fallback);
-        if (streaming) source.append(", backend=org.sjf4j.annotation.Backend.").append(backend.name());
-        source.append(")\n");
-        source.append("public interface ").append(simpleName)
-                .append(" extends ").append(api).append(" {\n");
-
-        if (streaming) {
-            source.append("  org.sjf4j.binding.Binder<?, ?> BINDER = ")
-                    .append("org.sjf4j.compiler.validator.DynamicBinders.get(org.sjf4j.annotation.Backend.")
-                    .append(backend.name()).append(");\n")
-                    .append("  @Override default org.sjf4j.binding.Binder<?, ?> inputBinder() { return BINDER; }\n");
-            String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
-            String result = operation == Operation.IS_VALID ? "boolean" : "void";
-            appendSchemaAnnotation(source, external);
-            source.append("  ").append(result).append(' ').append(method)
-                    .append("(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);\n");
-
-        } else {
-            String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
-            String result = operation == Operation.IS_VALID ? "boolean" : "void";
-            appendSchemaAnnotation(source, external);
-            source.append("  @Override ").append(result).append(' ').append(method)
-                    .append("(Object value, boolean strictFormat);\n");
+        String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
+        String result = operation == Operation.IS_VALID ? "boolean" : "void";
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, PACKAGE, simpleName)) {
+            out.line("package " + PACKAGE + ";");
+            out.blank();
+            out.line("@org.sjf4j.annotation.schema.CompiledValidator("
+                    + "defaultDialect=org.sjf4j.schema.SchemaDialect." + defaultDialect.name()
+                    + ", fallback=" + fallback
+                    + (streaming ? ", backend=org.sjf4j.annotation.Backend." + backend.name() : "")
+                    + ")");
+            out.beginBlock("public interface " + simpleName + " extends " + api);
+            if (streaming) {
+                out.line("org.sjf4j.binding.Binder<?, ?> BINDER = "
+                        + "org.sjf4j.compiler.validator.DynamicBinders.get("
+                        + "org.sjf4j.annotation.Backend." + backend.name() + ");");
+                out.line("@Override default org.sjf4j.binding.Binder<?, ?> inputBinder() { return BINDER; }");
+                appendSchemaAnnotation(out, external);
+                out.line(result + " " + method
+                        + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);");
+            } else {
+                appendSchemaAnnotation(out, external);
+                out.line("@Override " + result + " " + method + "(Object value, boolean strictFormat);");
+            }
+            out.endBlock();
         }
-        source.append("}\n");
 
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source.toString(), resources);
         try {
@@ -172,9 +171,9 @@ final class ValidatorCompiler {
         }
     }
 
-    private static void appendSchemaAnnotation(StringBuilder source, String external) {
-        source.append("  @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/")
-                .append(ROOT).append("\"").append(external).append(")\n");
+    private static void appendSchemaAnnotation(JavaWriter source, String external) {
+        source.line("@org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
+                + ROOT + "\"" + external + ")");
     }
 
     private static String apiType(boolean streaming) {
