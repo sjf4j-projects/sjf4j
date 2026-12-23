@@ -1,10 +1,8 @@
 package org.sjf4j.compiler.validator;
 
 import org.sjf4j.annotation.Input;
-import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.binding.StreamingParser;
-import org.sjf4j.schema.ValidationException;
 
 import java.io.InputStream;
 import java.io.Reader;
