@@ -20,35 +20,23 @@ public final class Fastjson2BinderProvider implements BinderProvider {
     private static final boolean AVAILABLE = BinderProvider.isClassAvailable(
             JSON_FACTORY_TYPE, Fastjson2BinderProvider.class.getClassLoader());
 
+    private final JSONReader.Context readerContext;
+    private final JSONWriter.Context writerContext;
+
     /** Creates a discoverable provider with default Fastjson2 contexts. */
     public Fastjson2BinderProvider() {
+        this.readerContext = null;
+        this.writerContext = null;
     }
 
     /**
      * Creates a provider that copies the supplied read context for each binder.
      * @param readerContext the shared Fastjson2 read context
      * @param writerContext the shared Fastjson2 write context
-     * @return a JSON binder provider using these contexts
      */
-    public static BinderProvider of(JSONReader.Context readerContext, JSONWriter.Context writerContext) {
-        JSONReader.Context checkedReaderContext = Asserts.notNull(readerContext, "readerContext");
-        JSONWriter.Context checkedWriterContext = Asserts.notNull(writerContext, "writerContext");
-        return new BinderProvider() {
-            @Override
-            public Format format() {
-                return Format.JSON;
-            }
-
-            @Override
-            public int priority() {
-                return 300;
-            }
-
-            @Override
-            public Binder<?, ?> create(NodeConfig config) {
-                return new Fastjson2Binder(checkedReaderContext, checkedWriterContext, config);
-            }
-        };
+    public Fastjson2BinderProvider(JSONReader.Context readerContext, JSONWriter.Context writerContext) {
+        this.readerContext = Asserts.notNull(readerContext, "readerContext");
+        this.writerContext = Asserts.notNull(writerContext, "writerContext");
     }
 
     @Override
@@ -68,6 +56,8 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Fastjson2Binder(JSONFactory.createReadContext(), JSONFactory.createWriteContext(), config);
+        return new Fastjson2Binder(
+                readerContext == null ? JSONFactory.createReadContext() : readerContext,
+                writerContext == null ? JSONFactory.createWriteContext() : writerContext, config);
     }
 }
