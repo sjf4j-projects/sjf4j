@@ -347,7 +347,7 @@ class DynamicCompilerTest {
 
             String api = Files.readString(interfaceSource, StandardCharsets.UTF_8);
             String impl = Files.readString(implementationSource, StandardCharsets.UTF_8);
-            System.out.println("\\n===== Generated Validator Interface: " + interfaceSource + " =====");
+            System.out.println("\n===== Generated Validator Interface: " + interfaceSource + " =====");
             System.out.println(api);
             System.out.println("\\n===== Generated Validator Implementation: " + implementationSource + " =====");
             System.out.println(impl);
