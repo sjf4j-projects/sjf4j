@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.path.JsonPointer;
@@ -24,7 +24,7 @@ public class FabienPatchApplyComparisonBenchmark {
 
     private static final ObjectMapper JACKSON = new ObjectMapper();
     private static final Sjf4j SJF4J = Sjf4j.builder()
-            .jsonBinderFactory(Jackson2Binder::new).build();
+            .jsonProvider(new Jackson2BinderProvider()).build();
     private Object source;
     private JsonNode nativeSource;
     private JsonPatch forward, roundTrip, nativeForward, nativeRoundTrip;
