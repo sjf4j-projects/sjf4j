@@ -157,7 +157,7 @@ final class ValidatorCompiler {
                 out.line(result + " " + method
                         + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);");
             } else {
-                appendSchemaAnnotation(out, external);
+                appendSchemaAnnotation(out, schemaPath, external);
                 out.line("@Override " + result + " " + method + "(Object value, boolean strictFormat);");
             }
             out.endBlock();
