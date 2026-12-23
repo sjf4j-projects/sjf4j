@@ -509,7 +509,7 @@ public final class Sjf4j {
          * <p>For example, use {@code SimpleJsonBinder::new} to select the built-in
          * JSON implementation explicitly, regardless of other available backends.</p>
          */
-        public Builder jsonBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
+        public Builder jsonBinderFactory(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
             Asserts.notNull(factory, "factory");
             this.jsonProvider = BinderProvider.of(Format.JSON, 0, factory);
             return this;
@@ -519,7 +519,7 @@ public final class Sjf4j {
          * Overrides the factory used to create this runtime's YAML binder.
          * The supplied factory receives this runtime's immutable {@link NodeConfig}.
          */
-        public Builder yamlBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
+        public Builder yamlBinderFactory(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
             Asserts.notNull(factory, "factory");
             this.yamlProvider = BinderProvider.of(Format.YAML, 0, factory);
             return this;
