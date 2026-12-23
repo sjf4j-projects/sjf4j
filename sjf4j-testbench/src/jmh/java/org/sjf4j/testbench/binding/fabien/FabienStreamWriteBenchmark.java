@@ -24,10 +24,10 @@ import java.util.concurrent.TimeUnit;
 @Threads(1)
 @Warmup(iterations = 5, time = 1)
 @Measurement(iterations = 5, time = 1)
-@Fork(1)
+@Fork(3)
 /**
- * Complete POJO/Map serialization to a fresh caller-owned OutputStream.
- * The timed operation excludes copying the stream into a byte array.
+ * Complete POJO/Map serialization to a ThreadLocal, reset caller-owned OutputStream.
+ * Matches java-json-benchmark's reusable ByteArrayOutputStream lifecycle.
  */
 public class FabienStreamWriteBenchmark {
 
@@ -64,6 +64,9 @@ public class FabienStreamWriteBenchmark {
     @Param({"12345", "324", "43201"})
     public long seed;
 
+    private static final ThreadLocal<ByteArrayOutputStream> OUTPUT =
+            ThreadLocal.withInitial(ByteArrayOutputStream::new);
+
     private Object value;
     private FabienBindings.StreamWriter writer;
 
@@ -81,7 +84,8 @@ public class FabienStreamWriteBenchmark {
 
     @Benchmark
     public ByteArrayOutputStream write() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream output = OUTPUT.get();
+        output.reset();
         writer.write(value, output);
         return output;
     }
