@@ -11,8 +11,8 @@ import org.sjf4j.util.Asserts;
 
 /**
  * Service provider for Fastjson2 JSON binding, selected below Gson and above
- * JSON-P by default. {@link #of(JSONReader.Context, JSONWriter.Context)} uses
- * the supplied settings; each binder copies one read context for its numeric policy.
+ * JSON-P by default. Custom reader and writer contexts can be supplied to the
+ * overloaded constructor; each binder copies the read context for its numeric policy.
  */
 public final class Fastjson2BinderProvider implements BinderProvider {
 
@@ -56,8 +56,8 @@ public final class Fastjson2BinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        return new Fastjson2Binder(
-                readerContext == null ? JSONFactory.createReadContext() : readerContext,
-                writerContext == null ? JSONFactory.createWriteContext() : writerContext, config);
+        return readerContext == null
+                ? new Fastjson2Binder(config)
+                : new Fastjson2Binder(readerContext, writerContext, config);
     }
 }
