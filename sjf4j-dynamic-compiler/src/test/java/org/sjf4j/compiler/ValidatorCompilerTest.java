@@ -89,7 +89,7 @@ class ValidatorCompilerTest {
     }
 
     @Test
-    void streamingValidatorsShareBackendBindersAcrossClassLoaders() {
+    void streamingValidatorsShareBackendBindersAcrossClassLoaders() throws NoSuchMethodException {
         DynamicStreamingValidator first = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
         DynamicStreamingValidator second = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.JACKSON2);
 
@@ -97,6 +97,16 @@ class ValidatorCompilerTest {
         assertSame(((DynamicStreamingValidator.IsValid) first).inputBinder(),
                 ((DynamicStreamingValidator.IsValid) second).inputBinder());
         assertSame(NodeConfig.EXACT_NUMBERS, ((DynamicStreamingValidator.IsValid) first).inputBinder().config());
+
+        Class<?> firstApi = first.getClass().getInterfaces()[0];
+        Class<?> secondApi = second.getClass().getInterfaces()[0];
+        String firstRef = firstApi.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
+                .getAnnotation(ValidJsonSchema.class).ref();
+        String secondRef = secondApi.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
+                .getAnnotation(ValidJsonSchema.class).ref();
+        assertNotEquals(firstRef, secondRef);
+        assertTrue(firstRef.contains(firstApi.getSimpleName() + "/schema.json"));
+        assertTrue(secondRef.contains(secondApi.getSimpleName() + "/schema.json"));
     }
 
     @Test
