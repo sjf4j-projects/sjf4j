@@ -85,6 +85,31 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Jackson 3 string-loop diagnostics
+
+`Jackson3StringLoopBenchmark` compares two shapes of the same Jackson Core
+`writeString(String)` loop. `FabienStreamWriteBenchmark` measures the whole
+Users POJO against a reused output stream; `fixture=full,noTags,noFriends`
+isolates the nested lists. Compare `FabienWriteBenchmark` separately for
+serialization that materializes a new `byte[]`.
+
+```shell
+./gradlew :sjf4j-testbench:jmhJar -Pjackson3JmhVersion=3.2.4
+JAR=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' | sort | tail -1)
+java -jar "$JAR" Jackson3StringLoopBenchmark -p shape=flat,nested \
+  -p content=original,longAscii,escaped,nonAscii,nonAsciiTail -prof gc
+java -jar "$JAR" 'FabienStreamWriteBenchmark\.(jacksonNativeUnsorted|sjf4jCompiled|sjf4jCompiledPortable)$' \
+  -p fixture=full,noTags,noFriends -p seed=12345,324,43201 -prof gc
+```
+
+The Jackson version override applies only to the testbench's JMH dependencies.
+For a locally compiled Jackson Core candidate, run the same JMH selections with
+`java -cp "$CANDIDATE_CLASSES:$JAR" org.openjdk.jmh.Main` so that the candidate
+classes take precedence over those in the benchmark jar.
+Keep individual fork scores: on HotSpot/AArch64 the same generated binder can
+produce both fast and slow forks. Use inlining controls only to diagnose those
+differences, and benchmark any candidate with default JVM settings.
+
 ### Streaming Pointer navigation — PR #692
 
 [Same-runner diagnostic](https://github.com/sjf4j-projects/sjf4j/actions/runs/49454626893)

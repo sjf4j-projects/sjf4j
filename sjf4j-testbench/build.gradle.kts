@@ -25,6 +25,7 @@ configurations {
     }
 }
 
+val jackson3JmhVersion = providers.gradleProperty("jackson3JmhVersion").orElse("3.1.8")
 
 dependencies {
     // Shared testbench models use Lombok, while ModelState retains JMH's @State.
@@ -81,8 +82,8 @@ dependencies {
     jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
     jmhImplementation("com.fasterxml.jackson.module:jackson-module-blackbird:2.22.4")
     jmhImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.4")
-    jmhImplementation("tools.jackson.core:jackson-databind:3.1.8")
-    jmhImplementation("tools.jackson.module:jackson-module-blackbird:3.1.8")
+    jmhImplementation("tools.jackson.core:jackson-databind:${jackson3JmhVersion.get()}")
+    jmhImplementation("tools.jackson.module:jackson-module-blackbird:${jackson3JmhVersion.get()}")
     jmhImplementation("com.google.code.gson:gson:2.13.1")
     jmhImplementation("com.alibaba.fastjson2:fastjson2:2.0.66")
     jmhImplementation("jakarta.json:jakarta.json-api:2.1.3")
