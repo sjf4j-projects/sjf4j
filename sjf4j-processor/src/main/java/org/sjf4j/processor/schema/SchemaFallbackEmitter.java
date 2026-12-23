@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Owns fallback plan sharing and emits self-contained schema documents.
- * Runtime fallback never depends on schema resource files or annotation reflection.
+ * Owns fallback plan sharing and emits runtime schema loading.
+ * Local schema resources are resolved through the generated implementation's class loader.
  */
 final class SchemaFallbackEmitter {
     private final List<Plan> plans = new ArrayList<Plan>();
@@ -74,14 +74,39 @@ final class SchemaFallbackEmitter {
                 }
                 out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
                 out.beginBlock("try");
+                boolean hasLocalResources = false;
+                for (String uri : plan.snapshot.uris) {
+                    if (isLocalResource(uri)) {
+                        hasLocalResources = true;
+                        break;
+                    }
+                }
+                if (hasLocalResources) {
+                    out.line("org.sjf4j.schema.SchemaLoader.Local loader = new "
+                            + "org.sjf4j.schema.SchemaLoader.Local("
+                            + "org.sjf4j.schema.SchemaLoader.DEFAULT_JSON_SCHEMA_DIR, "
+                            + "SchemaPlan.class.getClassLoader());");
+                }
                 for (int i = 0; i < plan.snapshot.uris.length; i++) {
-                    String text = "schema" + i;
-                    out.line("StringBuilder " + text + " = new StringBuilder();");
-                    appendText(out, text, plan.snapshot.documents[i]);
-                    out.line(registry + ".index(java.net.URI.create("
-                            + SchemaEmitter.javaLiteral(plan.snapshot.uris[i])
-                            + "), org.sjf4j.schema.JsonSchema.fromJson("
-                            + text + ".toString()));");
+                    String uri = plan.snapshot.uris[i];
+                    String reference = "java.net.URI.create("
+                            + SchemaEmitter.javaLiteral(uri) + ")";
+                    if (isLocalResource(uri)) {
+                        String document = "document" + i;
+                        out.line("org.sjf4j.schema.JsonSchema " + document
+                                + " = loader.load(" + reference + ");");
+                        out.beginBlock("if (" + document + " == null)");
+                        out.line("throw new IllegalStateException(\"schema resource not found: \" + " + reference + ");");
+                        out.endBlock();
+                        out.line(registry + ".index(" + reference + ", " + document + ");");
+                    } else {
+                        String text = "schema" + i;
+                        out.line("StringBuilder " + text + " = new StringBuilder();");
+                        appendText(out, text, plan.snapshot.documents[i]);
+                        out.line(registry + ".index(" + reference
+                                + ", org.sjf4j.schema.JsonSchema.fromJson("
+                                + text + ".toString()));");
+                    }
                 }
                 String selected = "java.net.URI.create("
                         + SchemaEmitter.javaLiteral(plan.snapshot.selectedUri) + ")";
@@ -95,6 +120,10 @@ final class SchemaFallbackEmitter {
             }
             out.endBlock();
         });
+    }
+
+    private static boolean isLocalResource(String uri) {
+        return uri.startsWith("classpath:") || uri.startsWith("file:");
     }
 
     private static void appendText(org.sjf4j.processor.code.JavaWriter out, String target, String value) {
