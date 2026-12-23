@@ -14,7 +14,7 @@ public class RecordTest {
 
 @Test
     public void recordComponentAliasIsReadAndWrittenUsingPrimaryName() {
-        Sjf4j sjf4j = Sjf4j.builder().jsonBinder(SimpleJsonBinder::new).build();
+        Sjf4j sjf4j = Sjf4j.builder().jsonBinderFactory(SimpleJsonBinder::new).build();
 
         Person person = sjf4j.fromJson("{\"legacyName\":\"han\",\"age\":7}", Person.class);
 
