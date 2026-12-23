@@ -18,32 +18,32 @@ import java.lang.reflect.InvocationTargetException;
 public final class DynamicBinders {
 
     private static final Candidate[] AUTO_BACKENDS = {
-            new Candidate(Backend.JACKSON3,
+            new Candidate(
                     "org.sjf4j.backend.jackson3.binding.Jackson3Binder",
                     "org.sjf4j.backend.jackson3.binding.Jackson3Parser",
                     "org.sjf4j.backend.jackson3.binding.Jackson3Generator",
                     "tools.jackson.core.json.JsonFactory"),
-            new Candidate(Backend.JACKSON2,
+            new Candidate(
                     "org.sjf4j.backend.jackson2.binding.Jackson2Binder",
                     "org.sjf4j.backend.jackson2.binding.Jackson2Parser",
                     "org.sjf4j.backend.jackson2.binding.Jackson2Generator",
                     "com.fasterxml.jackson.core.JsonFactory"),
-            new Candidate(Backend.GSON,
+            new Candidate(
                     "org.sjf4j.backend.gson.binding.GsonBinder",
                     "org.sjf4j.backend.gson.binding.GsonParser",
                     "org.sjf4j.backend.gson.binding.GsonGenerator",
                     "com.google.gson.Gson"),
-            new Candidate(Backend.FASTJSON2,
+            new Candidate(
                     "org.sjf4j.backend.fastjson2.binding.Fastjson2Binder",
                     "org.sjf4j.backend.fastjson2.binding.Fastjson2Parser",
                     "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator",
                     "com.alibaba.fastjson2.JSONReader"),
-            new Candidate(Backend.JSONP,
+            new Candidate(
                     "org.sjf4j.backend.jsonp.binding.JsonpBinder",
                     "org.sjf4j.backend.jsonp.binding.JsonpParser",
                     "org.sjf4j.backend.jsonp.binding.JsonpGenerator",
                     "jakarta.json.spi.JsonProvider"),
-            new Candidate(Backend.SIMPLE,
+            new Candidate(
                     "org.sjf4j.binding.simple.SimpleJsonBinder",
                     "org.sjf4j.binding.simple.SimpleJsonParser",
                     "org.sjf4j.binding.simple.SimpleJsonGenerator",
@@ -139,15 +139,13 @@ public final class DynamicBinders {
     }
 
     private static final class Candidate {
-        private final Backend backend;
         private final String binderType;
         private final String parserType;
         private final String generatorType;
         private final String libraryMarkerType;
 
-        private Candidate(Backend backend, String binderType, String parserType,
+        private Candidate(String binderType, String parserType,
                           String generatorType, String libraryMarkerType) {
-            this.backend = backend;
             this.binderType = binderType;
             this.parserType = parserType;
             this.generatorType = generatorType;
