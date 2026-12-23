@@ -30,7 +30,7 @@ final class SchemaFallbackEmitter {
         String key = snapshotKey(snapshot);
         Plan plan = bySnapshot.get(key);
         if (plan == null) {
-            plan = new Plan(fallbackType, planTypes.newName("SchemaPlan"), snapshot);
+            plan = new Plan(fallbackType, planTypes.newName("PLAN"), snapshot);
             bySnapshot.put(key, plan);
             plans.add(plan);
         }
@@ -54,26 +54,32 @@ final class SchemaFallbackEmitter {
             out.beginBlock("private static final class " + fallbackType);
             for (Plan plan : plans) {
                 if (!plan.used()) continue;
-                out.beginBlock("private static final class " + plan.name);
-                String registry = "REGISTRY";
+                String registry = plan.registryName();
+                String root = plan.rootName();
+                String load = plan.loadName();
+
                 out.line("private static final org.sjf4j.schema.SchemaRegistry " + registry
                         + " = new org.sjf4j.schema.SchemaRegistry(org.sjf4j.schema.SchemaDialect."
                         + plan.snapshot.defaultDialect.name()
                         + ", org.sjf4j.schema.PlanningOptions.builder()"
                         + ".regexEngine(" + engine + ").build());");
-                out.line("static final org.sjf4j.schema.SchemaPlan ROOT = _load();");
+                out.line("static final org.sjf4j.schema.SchemaPlan " + root + " = " + load + "();");
+                out.blank();
+
                 for (Map.Entry<String, String> subplan : plan.subplans.entrySet()) {
-                    out.line("static final org.sjf4j.schema.SchemaPlan " + subplan.getValue()
+                    out.line("static final org.sjf4j.schema.SchemaPlan " + plan.subplanName(subplan.getValue())
                             + " = " + registry + ".resolve(java.net.URI.create("
                             + SchemaEmitter.javaLiteral(subplan.getKey()) + "));");
                 }
                 for (Map.Entry<List<String>, String> scope : plan.scopes.entrySet()) {
                     List<String> fields = new ArrayList<>();
-                    for (String uri : scope.getKey()) fields.add(plan.subplans.get(uri));
-                    out.line("static final org.sjf4j.schema.SchemaPlan[] " + scope.getValue()
+                    for (String uri : scope.getKey()) fields.add(plan.subplanName(plan.subplans.get(uri)));
+                    out.line("static final org.sjf4j.schema.SchemaPlan[] " + plan.scopeName(scope.getValue())
                             + " = new org.sjf4j.schema.SchemaPlan[]{" + String.join(", ", fields) + "};");
                 }
-                out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
+                if (!plan.subplans.isEmpty() || !plan.scopes.isEmpty()) out.blank();
+
+                out.beginBlock("private static org.sjf4j.schema.SchemaPlan " + load + "()");
                 out.beginBlock("try");
                 boolean hasLocalResources = false;
                 for (String uri : plan.snapshot.uris) {
@@ -86,7 +92,7 @@ final class SchemaFallbackEmitter {
                     out.line("org.sjf4j.schema.SchemaLoader.Local loader = new "
                             + "org.sjf4j.schema.SchemaLoader.Local("
                             + "org.sjf4j.schema.SchemaLoader.DEFAULT_JSON_SCHEMA_DIR, "
-                            + plan.name + ".class.getClassLoader());");
+                            + fallbackType + ".class.getClassLoader());");
                 }
                 for (int i = 0; i < plan.snapshot.uris.length; i++) {
                     String uri = plan.snapshot.uris[i];
@@ -97,7 +103,7 @@ final class SchemaFallbackEmitter {
                         out.line("org.sjf4j.schema.JsonSchema " + document
                                 + " = loader.load(" + reference + ");");
                         out.beginBlock("if (" + document + " == null)");
-                        out.line("throw new IllegalStateException(\"schema resource not found: \" + " + reference + ");");
+                        out.line("throw new IllegalStateException(\\"schema resource not found: \\" + " + reference + ");");
                         out.endBlock();
                         out.line(registry + ".index(" + reference + ", " + document + ");");
                     } else {
@@ -117,7 +123,7 @@ final class SchemaFallbackEmitter {
                 out.line("throw new ExceptionInInitializerError(e);");
                 out.endBlock();
                 out.endBlock();
-                out.endBlock();
+                if (plan != plans.get(plans.size() - 1)) out.blank();
             }
             out.endBlock();
         });
@@ -158,8 +164,14 @@ final class SchemaFallbackEmitter {
         }
 
         String rootReference() {
-            return fallbackType + "." + name + ".ROOT";
+            return fallbackType + "." + rootName();
         }
+
+        private String registryName() { return "REGISTRY_" + name; }
+        private String rootName() { return "ROOT_" + name; }
+        private String loadName() { return "_load_" + name; }
+        private String subplanName(String field) { return "SUBPLAN_" + name + "_" + field; }
+        private String scopeName(String field) { return "SCOPE_" + name + "_" + field; }
 
         void useRoot() {
             rootUsed = true;
@@ -167,14 +179,14 @@ final class SchemaFallbackEmitter {
 
         String subplanReference(String uri) {
             String field = subplans.computeIfAbsent(uri, key -> "SUBPLAN_" + subplans.size());
-            return fallbackType + "." + name + "." + field;
+            return fallbackType + "." + subplanName(field);
         }
 
         String scopeReference(List<String> scope) {
             if (scope.isEmpty()) return null;
             for (String uri : scope) subplanReference(uri);
             String field = scopes.computeIfAbsent(scope, key -> "SCOPE_" + scopes.size());
-            return fallbackType + "." + name + "." + field;
+            return fallbackType + "." + scopeName(field);
         }
 
         private boolean used() {
