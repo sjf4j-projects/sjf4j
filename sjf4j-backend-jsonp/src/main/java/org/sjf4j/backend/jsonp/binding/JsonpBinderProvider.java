@@ -18,33 +18,19 @@ public final class JsonpBinderProvider implements BinderProvider {
     private static final String JSON_PROVIDER_TYPE = "jakarta.json.spi.JsonProvider";
     private static final boolean AVAILABLE = detectAvailability();
 
+    private final JsonProvider provider;
+
     /** Creates a discoverable provider for the installed JSON-P implementation. */
     public JsonpBinderProvider() {
+        this.provider = null;
     }
 
     /**
-     * Creates a provider that uses {@code provider} for every binder it creates.
+     * Creates a provider that uses the supplied JSON-P implementation.
      * @param provider the JSON-P implementation
-     * @return a JSON binder provider using this implementation
      */
-    public static BinderProvider of(JsonProvider provider) {
-        JsonProvider checkedProvider = Asserts.notNull(provider, "provider");
-        return new BinderProvider() {
-            @Override
-            public Format format() {
-                return Format.JSON;
-            }
-
-            @Override
-            public int priority() {
-                return 200;
-            }
-
-            @Override
-            public Binder<?, ?> create(NodeConfig config) {
-                return new JsonpBinder(checkedProvider, config);
-            }
-        };
+    public JsonpBinderProvider(JsonProvider provider) {
+        this.provider = Asserts.notNull(provider, "provider");
     }
 
     @Override
@@ -64,10 +50,10 @@ public final class JsonpBinderProvider implements BinderProvider {
 
     @Override
     public Binder<?, ?> create(NodeConfig config) {
-        if (!AVAILABLE) {
+        if (provider == null && !AVAILABLE) {
             throw new IllegalStateException("no Jakarta JSON-P implementation available; add a JSON-P provider");
         }
-        return new JsonpBinder(JsonProvider.provider(), config);
+        return new JsonpBinder(provider == null ? JsonProvider.provider() : provider, config);
     }
 
     private static boolean detectAvailability() {
