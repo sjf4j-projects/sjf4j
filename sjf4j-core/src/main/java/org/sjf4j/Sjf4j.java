@@ -18,6 +18,7 @@ import java.io.Writer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 
 
 /**
@@ -528,6 +529,19 @@ public final class Sjf4j {
                         "expected JSON binder provider, but format was '" + provider.format() + "'");
             }
             this.jsonProvider = provider;
+            return this;
+        }
+
+        /**
+         * Overrides the factory used to create this runtime's JSON binder.
+         * The supplied factory receives this runtime's immutable {@link NodeConfig}.
+         *
+         * <p>For example, use {@code SimpleJsonBinder::new} to select the built-in
+         * JSON implementation explicitly, regardless of other available backends.</p>
+         */
+        public Builder jsonBinder(Function<NodeConfig, ? extends Binder<?, ?>> factory) {
+            Asserts.notNull(factory, "factory");
+            this.jsonProvider = BinderProvider.of(Format.JSON, 0, factory);
             return this;
         }
 
