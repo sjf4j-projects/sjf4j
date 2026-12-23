@@ -42,7 +42,7 @@ public class SchemaModelBenchmark {
     private static final ObjectMapper JACKSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final Sjf4j RAW = Sjf4j.builder()
-            .jsonProvider(new Jackson2BinderProvider()).exactNumbers(true).build();
+            .jsonBinder(Jackson2Binder::new).exactNumbers(true).build();
 
     private record Fixtures(String schema, SchemaDialect dialect, byte[][] bytes) {
         static Fixtures load(String dataset, ModelState modelState) throws IOException {
