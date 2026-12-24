@@ -43,9 +43,9 @@ import java.util.UUID;
  * the native parser again. Reader-based expected-name matching keeps its
  * existing character-buffer fast path.</p>
  *
- * <p>{@code prefetched} is used only for a failed conditional probe,
- * {@link #peek()}, or a parser supplied with an existing current token.
- * Such a token has been fetched physically but remains unconsumed logically.</p>
+ * <p>{@code prefetched} tracks a value token already fetched physically but
+ * not yet consumed logically. This includes lookahead, a supplied current
+ * token, and the value token produced by fused property-name matching.</p>
  */
 public final class Jackson3Parser extends StreamingParser {
 
