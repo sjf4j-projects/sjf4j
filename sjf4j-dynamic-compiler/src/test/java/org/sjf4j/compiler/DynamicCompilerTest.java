@@ -270,7 +270,7 @@ class DynamicCompilerTest {
                 assertTrue(output.contains("boolean isValid("));
                 assertFalse(output.contains("void requireValid("));
                 assertEquals(validator == fallback,
-                        output.contains(".ROOT.isValid("), output);
+                        output.contains(".ROOT_") && output.contains(".isValid("), output);
                 assertFalse(Files.exists(directory.resolve(
                         implementation.getName().replace('.', '/') + ".class")));
             }
