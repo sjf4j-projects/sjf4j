@@ -487,9 +487,7 @@ final class WriteEmitter {
             case STRING:
                 return true;
             case VALUE_CODEC:
-                // Preserve helper eligibility for String codecs with prepared-name writers.
-                return ops != null && ops.supportsStringMember() && value.codecRawType() != null
-                        && "java.lang.String".equals(value.codecRawType().toString());
+                return false;
             case ONE_OF:
                 for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
                     if (subtype.compiled != null && containsString(subtype.compiled, visited)) return true;
