@@ -39,14 +39,14 @@ jobs:
         run: |
           JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)"
           test -n "$JAR"
-          java -jar "$JAR" '.*Jackson3NameMatchBenchmark.*' \\
-            -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \\
+          java -jar "$JAR" '.*Jackson3NameMatchBenchmark.*' \
+            -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \
             -prof gc -rf json -rff jackson3-name-match.json
-          java -jar "$JAR" '.*FabienReadBenchmark.read' \\
-            -p backend=jackson3 \\
-            -p implementation=runtime,compiled,native,blackbird \\
-            -p model=users,clients -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \\
-            -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \\
+          java -jar "$JAR" '.*FabienReadBenchmark.read' \
+            -p backend=jackson3 \
+            -p implementation=runtime,compiled,native,blackbird \
+            -p model=users,clients -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \
+            -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \
             -prof gc -rf json -rff jackson3-read.json
 
       - name: Upload Jackson 3 name-match benchmark results
