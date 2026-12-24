@@ -103,7 +103,7 @@ class CompiledSemanticsTest {
         assertTrue(check.contains("Nodes."), check);
         assertFalse(check.contains("private static final class SchemaPlan"), check);
         String report = compiled.generatedSource("fixture/Report_Impl.java");
-        assertTrue(report.contains(".ROOT.validate("), report);
+        assertTrue(report.contains(".ROOT_") && report.contains(".validate("), report);
 
         Jackson2Binder runtime = new Jackson2Binder();
         Envelope expected = (Envelope) runtime.readNode(ENVELOPE_JSON, Envelope.class);

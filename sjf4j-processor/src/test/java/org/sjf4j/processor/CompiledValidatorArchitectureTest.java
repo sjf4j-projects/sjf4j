@@ -253,8 +253,8 @@ class CompiledValidatorArchitectureTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
 
-        assertEquals(1, occurrences(generated, "private static final class SchemaPlan {"), generated);
-        assertFalse(generated.contains("private static final class SchemaPlan2 {"), generated);
+        assertFalse(generated.contains("private static final class SchemaPlan"), generated);
+        assertFalse(generated.contains("private static final class PLAN"), generated);
         // Both boolean methods now compile the overlapping oneOf branches.
         assertTrue(generated.contains("private static boolean _matchesSchema"), generated);
         assertTrue(generated.contains("matchCount"), generated);
@@ -262,7 +262,7 @@ class CompiledValidatorArchitectureTest {
         assertFalse(generated.contains(".isValid("), generated);
         assertFalse(generated.contains(".ROOT.isValid("), generated);
         assertFalse(generated.contains(".ROOT.requireValid("), generated);
-        assertTrue(generated.contains(".ROOT.validate("), generated);
+        assertTrue(generated.contains(".ROOT_") && generated.contains(".validate("), generated);
         assertTrue(generated.contains(".codePointCount("), generated);
         assertTrue(generated.contains(".size()"), generated);
     }
@@ -440,8 +440,9 @@ class CompiledValidatorArchitectureTest {
                 CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertEquals(2, occurrences(generated, ".ROOT.isValid("), generated);
-        assertEquals(2, occurrences(generated, ".ROOT.requireValid("), generated);
+        assertTrue(generated.contains(".ROOT_"), generated);
+        assertEquals(2, occurrences(generated, ".isValid("), generated);
+        assertEquals(2, occurrences(generated, ".requireValid("), generated);
         assertFalse(generated.contains("codePointCount("), generated);
         assertFalse(generated.contains("SUBSCHEMA"), generated);
     }

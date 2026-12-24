@@ -270,7 +270,7 @@ class DynamicCompilerTest {
                 assertTrue(output.contains("boolean isValid("));
                 assertFalse(output.contains("void requireValid("));
                 assertEquals(validator == fallback,
-                        output.contains(".ROOT.isValid("), output);
+                        output.contains(".ROOT_") && output.contains(".isValid("), output);
                 assertFalse(Files.exists(directory.resolve(
                         implementation.getName().replace('.', '/') + ".class")));
             }
@@ -353,8 +353,10 @@ class DynamicCompilerTest {
             String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
             String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
             assertTrue(api.contains("schema.json"), api);
+            assertTrue(api.contains("BINDER = ") && api.contains(";\n\n    @Override default"), api);
+            assertTrue(api.contains("inputBinder() { return BINDER; }\n\n    @ValidJsonSchema"), api);
             assertTrue(impl.contains("SchemaLoader.Local("), impl);
-            assertTrue(impl.contains("SchemaPlan.class.getClassLoader()"), impl);
+            assertTrue(impl.contains("Fallback.class.getClassLoader()"), impl);
             assertTrue(impl.contains("loader.load("), impl);
             assertFalse(impl.contains("StringBuilder schema0"), impl);
             System.out.println("\n===== Generated Validator Interface: " + interfaceSource + " =====");
