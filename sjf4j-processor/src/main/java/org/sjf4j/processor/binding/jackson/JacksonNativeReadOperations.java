@@ -233,9 +233,6 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
             out.indent();
             out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
             out.endBlock();
-        } else if (fusedNameMatch()) {
-            out.line("nameIndex = parser.nextNameMatchAndToken(" + nativeMatcher + ");");
-            out.line("boolean nameMatched = nameIndex >= 0;");
         } else {
             out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
         }
@@ -251,19 +248,8 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
         if (unknownName.getAsBoolean()) out.line("continue;");
         out.endBlock();
         out.endBlock();
-        if (!jackson2 && !characterInput && fusedNameMatch()) {
-            // A successful fused match already points at the value. Negative
-            // results retain the old fallback/unknown-name cursor handling.
-            out.beginBlock("if (!nameMatched)");
-            out.line("parser.nextToken();");
-            out.endBlock();
-        } else {
-            out.line("parser.nextToken();");
-        }
-    }
-
-    private boolean fusedNameMatch() {
-        return !jackson2 && !characterInput;
+        // The pinned Jackson 3 API leaves the cursor on the property name.
+        out.line("parser.nextToken();");
     }
 
     /** Probe the prepared discriminator on every member; a failed probe already advanced. */
