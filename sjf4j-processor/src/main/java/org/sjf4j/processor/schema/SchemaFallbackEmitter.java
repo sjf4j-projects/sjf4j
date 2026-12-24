@@ -103,7 +103,7 @@ final class SchemaFallbackEmitter {
                         out.line("org.sjf4j.schema.JsonSchema " + document
                                 + " = loader.load(" + reference + ");");
                         out.beginBlock("if (" + document + " == null)");
-                        out.line("throw new IllegalStateException(\\"schema resource not found: \\" + " + reference + ");");
+                        out.line("throw new IllegalStateException(\"schema resource not found: \" + " + reference + ");");
                         out.endBlock();
                         out.line(registry + ".index(" + reference + ", " + document + ");");
                     } else {
