@@ -110,6 +110,32 @@ class Jackson3ParserTest {
     }
 
     @Test
+    void fusedNameMatchingConsumesSuppliedPropertyNameAndKeepsValuePending() throws Exception {
+        JsonParser nativeParser = new JsonFactory().createParser(
+                ObjectReadContext.empty(),
+                "{\\"id\\":7,\\"name\\":\\"Ada\\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(JsonToken.START_OBJECT, nativeParser.nextToken());
+        assertEquals(JsonToken.PROPERTY_NAME, nativeParser.nextToken());
+
+        Jackson3Parser parser = new Jackson3Parser(nativeParser);
+        try {
+            NameMatcher matcher = new Jackson3NameMatcher("id", "name");
+            assertEquals(0, parser.nextNameMatch(matcher));
+            assertEquals("id", parser.currentName());
+            assertEquals(7, parser.readIntValue());
+
+            assertEquals(1, parser.nextNameMatch(matcher));
+            assertEquals("name", parser.currentName());
+            assertEquals("Ada", parser.readString());
+
+            assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
+            parser.endDocument();
+        } finally {
+            parser.close();
+        }
+    }
+
+    @Test
     void expectedNameMatchingHandlesCanonicalAliasesAndUnknownForStringAndUtf8() throws Exception {
         NameMatcher matcher = new Jackson3NameMatcher(
                 new String[]{"id", "name"},
