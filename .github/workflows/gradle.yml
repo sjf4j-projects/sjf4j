@@ -16,6 +16,9 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # PR HEAD instead of the synthetic merge commit, so A/B refs are exact.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -33,26 +36,49 @@ jobs:
       - name: Build, test and compile JMH
         run: ./gradlew build :sjf4j-testbench:jmhJar
 
-      # Temporary focused experiment; keep the expensive JMH run scoped to its PR.
-      - name: Jackson 3 fused name-match benchmark
+      # Focused same-runner A/B. Source refs and fixture/JMH options are pinned.
+      # Compiled (native-first) and Blackbird are negative controls: this PR
+      # changes the runtime adapter, not the generated Jackson native loop.
+      - name: Prepare main baseline JMH
+        if: github.event_name == 'pull_request' && github.head_ref == 'perf/jackson3-fused-name-match'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/sjf4j-main-ab" "$BASE_SHA"
+          cd "$RUNNER_TEMP/sjf4j-main-ab"
+          ./gradlew :sjf4j-testbench:jmhJar
+          test -n "$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)"
+
+      - name: Jackson 3 fused name-match same-runner A/B
         if: github.event_name == 'pull_request' && github.head_ref == 'perf/jackson3-fused-name-match'
         run: |
-          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)"
-          test -n "$JAR"
-          java -jar "$JAR" '.*FabienReadBenchmark.read' \
-            -p backend=jackson3 \
-            -p implementation=runtime,compiled,native,blackbird \
-            -p model=users,clients -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \
-            -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \
-            -prof gc -rf json -rff jackson3-read.json
+          set -euo pipefail
+          MAIN_JAR="$(find "$RUNNER_TEMP/sjf4j-main-ab/sjf4j-testbench/build/libs" -maxdepth 1 -name '*-jmh.jar' -print -quit)"
+          PR_JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)"
+          test -n "$MAIN_JAR" && test -n "$PR_JAR"
+          git rev-parse HEAD > jackson3-ab-pr-sha.txt
+          git -C "$RUNNER_TEMP/sjf4j-main-ab" rev-parse HEAD > jackson3-ab-main-sha.txt
+          for variant in main fused; do
+            if [ "$variant" = main ]; then JAR="$MAIN_JAR"; else JAR="$PR_JAR"; fi
+            java -jar "$JAR" '.*FabienReadBenchmark.read' \
+              -p backend=jackson3 \
+              -p implementation=runtime,compiled,blackbird \
+              -p model=users -p shape=pojo -p sizeKb=10,100 -p seed=12345 \
+              -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 \
+              -prof gc -rf json -rff "jackson3-ab-$variant.json"
+          done
 
-      - name: Upload Jackson 3 name-match benchmark results
+      - name: Upload Jackson 3 A/B benchmark results
         if: always() && github.event_name == 'pull_request' && github.head_ref == 'perf/jackson3-fused-name-match'
         uses: actions/upload-artifact@v4
         with:
-          name: jackson3-fused-name-match-${{ github.run_id }}
+          name: jackson3-fused-name-match-ab-${{ github.run_id }}
           path: |
-            jackson3-read.json
+            jackson3-ab-main.json
+            jackson3-ab-fused.json
+            jackson3-ab-main-sha.txt
+            jackson3-ab-pr-sha.txt
           if-no-files-found: warn
           retention-days: 30
 
