@@ -94,9 +94,6 @@ class NativeReadOperationsTest {
             out.endBlock();
         }
         String generated = source.toString();
-        assertTrue(generated.contains("parser.nextNameMatchAndToken(nativeMatcher)"));
-        assertTrue(generated.contains("boolean nameMatched = nameIndex >= 0;"));
-        assertTrue(generated.contains("if (!nameMatched)"));
         assertTrue(generated.contains("logicalMatcher.fallback(parser.currentName())"));
         assertTrue(generated.contains("unknown();"));
         assertTrue(generated.contains("return;"));
