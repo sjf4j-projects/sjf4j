@@ -54,7 +54,7 @@ dependencies {
     testImplementation("ch.qos.logback:logback-classic:1.6.6")
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.3")
+    testImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.10")
     testImplementation("com.h2database:h2:2.5.252")
     // Example third-party regex engine; not a production dependency.
     testImplementation("com.google.re2j:re2j:1.8")
@@ -78,9 +78,9 @@ dependencies {
 
     jmhImplementation("org.mapstruct:mapstruct:1.6.3")
     jmhAnnotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
-    jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
-    jmhImplementation("com.fasterxml.jackson.module:jackson-module-blackbird:2.22.4")
-    jmhImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.4")
+    jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.10")
+    jmhImplementation("com.fasterxml.jackson.module:jackson-module-blackbird:2.21.10")
+    jmhImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.10")
     jmhImplementation("tools.jackson.core:jackson-databind:3.1.10")
     jmhImplementation("tools.jackson.module:jackson-module-blackbird:3.1.10")
     jmhImplementation("com.google.code.gson:gson:2.15.0")
