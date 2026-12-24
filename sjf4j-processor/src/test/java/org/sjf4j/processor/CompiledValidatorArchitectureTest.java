@@ -263,6 +263,11 @@ class CompiledValidatorArchitectureTest {
         assertFalse(generated.contains(".ROOT.isValid("), generated);
         assertFalse(generated.contains(".ROOT.requireValid("), generated);
         assertTrue(generated.contains(".ROOT_") && generated.contains(".validate("), generated);
+        assertTrue(generated.contains("REGISTRY = new org.sjf4j.schema.SchemaRegistry("), generated);
+        assertTrue(generated.contains("ROOT_PLAN = _loadPlan();"), generated);
+        assertTrue(generated.contains("private static org.sjf4j.schema.SchemaPlan _loadPlan()"), generated);
+        assertFalse(generated.contains("REGISTRY_PLAN"), generated);
+        assertFalse(generated.contains("_load_PLAN"), generated);
         assertTrue(generated.contains(".codePointCount("), generated);
         assertTrue(generated.contains(".size()"), generated);
     }
