@@ -13,13 +13,13 @@ java {
 
 dependencies {
     api(project(":sjf4j-spring"))
-    api("org.springframework.boot:spring-boot-starter:3.4.13")
+    api("org.springframework.boot:spring-boot-starter:4.2.1")
 
     testImplementation(project(":sjf4j-schema"))
     testAnnotationProcessor(project(":sjf4j-processor"))
-    testImplementation("org.springframework.boot:spring-boot-starter-test:3.4.13")
-    testImplementation("org.springframework.boot:spring-boot-starter-web:3.4.13")
-    testImplementation("org.springframework.boot:spring-boot-starter-jdbc:3.4.13")
+    testImplementation("org.springframework.boot:spring-boot-starter-test:4.2.1")
+    testImplementation("org.springframework.boot:spring-boot-starter-web:4.2.1")
+    testImplementation("org.springframework.boot:spring-boot-starter-jdbc:4.2.1")
     testRuntimeOnly("com.h2database:h2:2.5.252")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

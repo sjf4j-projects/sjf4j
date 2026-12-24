@@ -42,6 +42,6 @@ are `final`, AOP on compiled beans requires interface-based JDK proxies
 Note: mappers included through `@CompiledMapper(importing = ...)` are created
 internally by SJF4J and do not reuse Spring-managed instances. Spring AOT and
 GraalVM Native Image are not yet supported by this integration. Requires
-Spring Boot 3.x and Java 17 or newer.
+Spring Boot 4.x and Java 17 or newer.
 
 For applications using Spring Framework without Spring Boot, use [`sjf4j-spring`](../sjf4j-spring/) and `@EnableSjf4j` instead.

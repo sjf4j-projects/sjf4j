@@ -13,12 +13,12 @@ java {
 
 dependencies {
     api(project(":sjf4j-core"))
-    api("org.springframework:spring-context:6.2.15")
+    api("org.springframework:spring-context:7.1.1")
 
     testImplementation(project(":sjf4j-schema"))
     // Test-only Spring MVC integration example; no new runtime dependencies.
-    testImplementation("org.springframework:spring-webmvc:6.2.15")
-    testImplementation("org.springframework:spring-test:6.2.15")
+    testImplementation("org.springframework:spring-webmvc:7.1.1")
+    testImplementation("org.springframework:spring-test:7.1.1")
     testImplementation("jakarta.servlet:jakarta.servlet-api:6.0.0")
     testImplementation(project(":sjf4j-backend-snake"))
     testImplementation("org.yaml:snakeyaml:2.7")
