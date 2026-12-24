@@ -113,7 +113,7 @@ class Jackson3ParserTest {
     void fusedNameMatchingConsumesSuppliedPropertyNameAndKeepsValuePending() throws Exception {
         JsonParser nativeParser = new JsonFactory().createParser(
                 ObjectReadContext.empty(),
-                "{\\"id\\":7,\\"name\\":\\"Ada\\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                "{\"id\":7,\"name\":\"Ada\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertEquals(JsonToken.START_OBJECT, nativeParser.nextToken());
         assertEquals(JsonToken.PROPERTY_NAME, nativeParser.nextToken());
 
