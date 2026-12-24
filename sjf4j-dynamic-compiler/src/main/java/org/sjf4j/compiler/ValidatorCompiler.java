@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Compiles JSON Schemas into specialized validators in the running JVM. */
 final class ValidatorCompiler {
-    private static final String PACKAGE = "org.sjf4j.compiler.validator.generated";
+    private static final String PACKAGE = "org.sjf4j.compiler.generated";
 
     private ValidatorCompiler() {}
 
@@ -123,7 +123,8 @@ final class ValidatorCompiler {
         }
 
         String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        String resourceRoot = PACKAGE.replace('.', '/') + "/" + simpleName;
+        String validatorId = simpleName.substring("Validator_".length());
+        String resourceRoot = "META-INF/sjf4j/validators/" + validatorId;
         String schemaPath = resourceRoot + "/schema.json";
         String externalPath = resourceRoot + "/external.json";
         Map<String, String> resources = new LinkedHashMap<>();

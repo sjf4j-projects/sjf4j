@@ -105,8 +105,20 @@ class ValidatorCompilerTest {
         String secondRef = secondApi.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
                 .getAnnotation(ValidJsonSchema.class).ref();
         assertNotEquals(firstRef, secondRef);
-        assertTrue(firstRef.contains(firstApi.getSimpleName() + "/schema.json"));
-        assertTrue(secondRef.contains(secondApi.getSimpleName() + "/schema.json"));
+        assertEquals("org.sjf4j.compiler.generated", firstApi.getPackage().getName());
+        assertEquals("org.sjf4j.compiler.generated", secondApi.getPackage().getName());
+        assertTrue(validatorClassName(first).startsWith("org.sjf4j.compiler.generated.Validator_"));
+        assertTrue(validatorClassName(second).startsWith("org.sjf4j.compiler.generated.Validator_"));
+        assertTrue(firstRef.startsWith("classpath:/META-INF/sjf4j/validators/"), firstRef);
+        assertTrue(secondRef.startsWith("classpath:/META-INF/sjf4j/validators/"), secondRef);
+        assertTrue(firstRef.endsWith("/schema.json"), firstRef);
+        assertTrue(secondRef.endsWith("/schema.json"), secondRef);
+        assertNotNull(firstApi.getClassLoader().getResourceAsStream(firstRef.substring("classpath:/".length())));
+        assertNotNull(secondApi.getClassLoader().getResourceAsStream(secondRef.substring("classpath:/".length())));
+    }
+
+    private static String validatorClassName(DynamicStreamingValidator validator) {
+        return validator.getClass().getName();
     }
 
     @Test
@@ -119,6 +131,15 @@ class ValidatorCompilerTest {
                 schema, external, SchemaDialect.DRAFT_2020_12, Backend.SIMPLE, true);
         Method parserEntry = validator.getClass().getMethod(
                 "requireValid", StreamingParser.class, boolean.class);
+        Method declaration = validator.getClass().getInterfaces()[0].getMethod(
+                "requireValid", StreamingParser.class, boolean.class);
+        ValidJsonSchema annotation = declaration.getAnnotation(ValidJsonSchema.class);
+        assertTrue(annotation.ref().startsWith("classpath:/META-INF/sjf4j/validators/"), annotation.ref());
+        assertTrue(annotation.externalSchemasRef().startsWith(
+                "classpath:/META-INF/sjf4j/validators/"), annotation.externalSchemasRef());
+        ClassLoader loader = validator.getClass().getClassLoader();
+        assertNotNull(loader.getResourceAsStream(annotation.ref().substring("classpath:/".length())));
+        assertNotNull(loader.getResourceAsStream(annotation.externalSchemasRef().substring("classpath:/".length())));
 
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
                 .createParser("{\"a\":1}".getBytes(UTF_8))) {
