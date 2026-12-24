@@ -37,10 +37,11 @@ import java.util.UUID;
 /**
  * Jackson 3 adapter for the consuming-value streaming protocol.
  *
- * <p>The normal object-binding path keeps Jackson's cursor on a property name
- * after {@link #nextNameMatch(NameMatcher)}. The following read operation
- * advances directly to its value, using Jackson's fused nextXxxValue methods
- * where available. No lookahead flag is needed on that hot path.</p>
+ * <p>For byte-oriented input, property matching uses Jackson 3.3's fused
+ * name-match-and-token operation. The matched value token is retained as a
+ * pending logical value, so the following read consumes it without advancing
+ * the native parser again. Reader-based expected-name matching keeps its
+ * existing character-buffer fast path.</p>
  *
  * <p>{@code prefetched} is used only for a failed conditional probe,
  * {@link #peek()}, or a parser supplied with an existing current token.
@@ -210,7 +211,7 @@ public final class Jackson3Parser extends StreamingParser {
         int match;
 
         if (prefetched) {
-            // A probe already advanced to the name/end; do not advance twice.
+            // A supplied parser may already be positioned on a property name.
             prefetched = false;
             JsonToken current = parser.currentToken();
             if (current == JsonToken.END_OBJECT) {
@@ -220,32 +221,56 @@ public final class Jackson3Parser extends StreamingParser {
                 throw expected(JsonToken.PROPERTY_NAME.name(), current);
             }
             match = parser.currentNameMatch(jacksonMatcher.matcher);
+            if (match == PropertyNameMatcher.MATCH_END_OBJECT) {
+                return NameMatcher.OBJECT_END;
+            }
+            if (match == PropertyNameMatcher.MATCH_UNKNOWN_NAME) {
+                match = matcher.fallback(parser.currentName());
+            } else if (match < 0) {
+                throw expected(JsonToken.PROPERTY_NAME.name(), current);
+            }
+            parser.nextToken();
+            prefetched = true;
+            return match;
         } else if (readerBased && expectedIndex >= 0
                 && expectedIndex < jacksonMatcher.serializedNames.length) {
-            // ReaderBasedJsonParser inherits a String-based nextNameMatch().
-            // A prepared expected name instead compares the input char buffer
-            // directly; on mismatch the parser is already at the actual name.
+            // ReaderBasedJsonParser has a direct character-buffer expected-name
+            // path. Keep its existing cursor protocol rather than regressing it
+            // to the generic fused matcher.
             if (parser.nextName(jacksonMatcher.serializedNames[expectedIndex])) {
                 return expectedIndex;
             }
             match = parser.currentNameMatch(jacksonMatcher.matcher);
+            if (match >= 0) {
+                return match;
+            }
+            if (match == PropertyNameMatcher.MATCH_UNKNOWN_NAME) {
+                return matcher.fallback(parser.currentName());
+            }
+            if (match == PropertyNameMatcher.MATCH_END_OBJECT) {
+                return NameMatcher.OBJECT_END;
+            }
+            throw expected(JsonToken.PROPERTY_NAME.name(), parser.currentToken());
         } else {
-            // UTF8StreamJsonParser has its own byte-level matcher; keep it.
-            match = parser.nextNameMatch(jacksonMatcher.matcher);
+            // UTF-8 parsers can fuse byte-level name matching with value-token
+            // advancement. Negative results leave the cursor on the name/end.
+            match = parser.nextNameMatchAndToken(jacksonMatcher.matcher);
+            if (match >= 0) {
+                prefetched = true;
+                return match;
+            }
+            if (match == PropertyNameMatcher.MATCH_END_OBJECT) {
+                return NameMatcher.OBJECT_END;
+            }
+            if (match == PropertyNameMatcher.MATCH_UNKNOWN_NAME) {
+                match = matcher.fallback(parser.currentName());
+                parser.nextToken();
+                prefetched = true;
+                return match;
+            }
+            // MATCH_ODD_TOKEN, or any other invalid matcher result.
+            throw expected(JsonToken.PROPERTY_NAME.name(), parser.currentToken());
         }
-
-        if (match >= 0) {
-            return match;
-        }
-        if (match == PropertyNameMatcher.MATCH_END_OBJECT) {
-            return NameMatcher.OBJECT_END;
-        }
-        if (match == PropertyNameMatcher.MATCH_UNKNOWN_NAME) {
-            // Aliases, unrecognized members: resolve without consuming value.
-            return matcher.fallback(parser.currentName());
-        }
-        // MATCH_ODD_TOKEN, or any other invalid matcher result.
-        throw expected(JsonToken.PROPERTY_NAME.name(), parser.currentToken());
     }
 
     /* --------------------------------------------------------------
