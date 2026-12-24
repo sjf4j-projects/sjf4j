@@ -58,7 +58,7 @@ dependencies {
     testImplementation("com.h2database:h2:2.5.252")
     // Example third-party regex engine; not a production dependency.
     testImplementation("com.google.re2j:re2j:1.8")
-    testImplementation("org.springframework:spring-jdbc:6.2.19")
+    testImplementation("org.springframework:spring-jdbc:7.1.1")
     // Exercise ICU-backed IDNA/hostname validation in official test suites.
     testRuntimeOnly("com.ibm.icu:icu4j:77.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -70,7 +70,7 @@ dependencies {
     jmhAnnotationProcessor("org.projectlombok:lombok:1.18.38")
     // Benchmark-only comparisons; none of these libraries is part of a production artifact.
     jmhImplementation("com.h2database:h2:2.5.252")
-    jmhImplementation("org.springframework:spring-jdbc:6.2.19")
+    jmhImplementation("org.springframework:spring-jdbc:7.1.1")
     jmhImplementation("org.mybatis:mybatis:3.5.19")
     jmhImplementation("org.jdbi:jdbi3-core:3.55.0")
     jmhAnnotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
@@ -81,8 +81,8 @@ dependencies {
     jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
     jmhImplementation("com.fasterxml.jackson.module:jackson-module-blackbird:2.22.4")
     jmhImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.4")
-    jmhImplementation("tools.jackson.core:jackson-databind:3.1.8")
-    jmhImplementation("tools.jackson.module:jackson-module-blackbird:3.1.8")
+    jmhImplementation("tools.jackson.core:jackson-databind:3.1.10")
+    jmhImplementation("tools.jackson.module:jackson-module-blackbird:3.1.10")
     jmhImplementation("com.google.code.gson:gson:2.13.1")
     jmhImplementation("com.alibaba.fastjson2:fastjson2:2.0.66")
     jmhImplementation("jakarta.json:jakarta.json-api:2.1.3")
