@@ -42,7 +42,7 @@ dependencies {
     testImplementation(project(":sjf4j-backend-jsonp"))
     testImplementation(project(":sjf4j-backend-snake"))
     testImplementation("com.google.code.gson:gson:2.15.0")
-    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.10")
     testImplementation("tools.jackson.core:jackson-databind:3.1.10")
     testImplementation("com.alibaba.fastjson2:fastjson2:2.0.66")
     testImplementation("jakarta.json:jakarta.json-api:2.1.3")
@@ -57,7 +57,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // JMH
-    jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
+    jmhImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.10")
     jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
     jmhAnnotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
 }
