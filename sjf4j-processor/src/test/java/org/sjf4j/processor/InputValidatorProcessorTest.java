@@ -878,7 +878,7 @@ class InputValidatorProcessorTest {
         String method = schema(schema) + "boolean valid(@Input String s);";
         assertFalse(process(false, method).success);
         try (Fixture f = compile(true, method)) {
-            assertTrue(f.source.contains("SUBPLAN_0"), f.source);
+            assertTrue(f.source.contains("SUB_PLAN_0"), f.source);
             assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
             assertTrue(f.valid("[{\"a\":1},{\"a\":2,\"b\":\"x\"},{\"b\":\"y\"}]"));
             assertFalse(f.valid("[{\"a\":1,\"b\":0}]"));
@@ -887,7 +887,7 @@ class InputValidatorProcessorTest {
         String throwingMethod = schema(schema) + "void check(Reader reader);";
         assertFalse(process(false, throwingMethod).success);
         try (Fixture f = compile(true, throwingMethod)) {
-            assertTrue(f.source.contains("SUBPLAN_0"), f.source);
+            assertTrue(f.source.contains("SUB_PLAN_0"), f.source);
             assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
             int probe = f.source.indexOf(".isValid(");
             int diagnostic = f.source.indexOf("SchemaSupport.requireValid(");
