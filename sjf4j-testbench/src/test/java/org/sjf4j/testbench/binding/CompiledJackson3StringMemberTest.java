@@ -12,8 +12,6 @@ import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Write;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 
@@ -77,13 +75,10 @@ public class CompiledJackson3StringMemberTest {
     }
 
     @Test
-    void jackson3GeneratedMemberHelperIsStatic() {
+    void jackson3StringMembersAreWrittenInline() {
         Jackson3Writer writer = CompiledInstances.create(Jackson3Writer.class);
-        List<Method> helpers = Arrays.stream(writer.getClass().getDeclaredMethods())
-                .filter(m -> m.getName().startsWith("_writeStringMember"))
-                .toList();
-        assertEquals(1, helpers.size());
-        assertTrue(helpers.stream().allMatch(m -> Modifier.isStatic(m.getModifiers())));
+        assertTrue(Arrays.stream(writer.getClass().getDeclaredMethods())
+                .noneMatch(m -> m.getName().startsWith("_writeStringMember")));
     }
 
     private static Payload fixture() {
