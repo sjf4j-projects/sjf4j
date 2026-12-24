@@ -260,6 +260,9 @@ class DynamicCompilerTest {
             for (TestValidator validator : new TestValidator[]{direct, fallback}) {
                 Class<?> implementation = validator.node().getClass();
                 Class<?> declaration = implementation.getInterfaces()[0];
+                assertEquals("org.sjf4j.compiler.generated", declaration.getPackage().getName());
+                assertTrue(implementation.getName().startsWith(
+                        "org.sjf4j.compiler.generated.Validator_"), implementation.getName());
                 Path input = directory.resolve(declaration.getName().replace('.', '/') + ".java");
                 Path generated = directory.resolve(implementation.getName().replace('.', '/') + ".java");
                 String original = new String(Files.readAllBytes(input), StandardCharsets.UTF_8);
@@ -347,11 +350,16 @@ class DynamicCompilerTest {
 
             Class<?> implementation = validator.getClass();
             Class<?> declaration = implementation.getInterfaces()[0];
+            assertEquals("org.sjf4j.compiler.generated", declaration.getPackage().getName());
+            assertTrue(implementation.getName().startsWith(
+                    "org.sjf4j.compiler.generated.Validator_"), implementation.getName());
             Path interfaceSource = directory.resolve(declaration.getName().replace('.', '/') + ".java");
             Path implementationSource = directory.resolve(implementation.getName().replace('.', '/') + ".java");
 
             String api = new String(Files.readAllBytes(interfaceSource), StandardCharsets.UTF_8);
             String impl = new String(Files.readAllBytes(implementationSource), StandardCharsets.UTF_8);
+            assertTrue(api.contains("package org.sjf4j.compiler.generated;"), api);
+            assertTrue(api.contains("classpath:/META-INF/sjf4j/validators/"), api);
             assertTrue(api.contains("schema.json"), api);
             assertTrue(api.contains("BINDER = ") && api.contains(";\n\n    @Override default"), api);
             assertTrue(api.contains("inputBinder() { return BINDER; }\n\n    @ValidJsonSchema"), api);
