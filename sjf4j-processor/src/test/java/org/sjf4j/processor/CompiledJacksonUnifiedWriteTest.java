@@ -72,14 +72,13 @@ class CompiledJacksonUnifiedWriteTest {
             // Native generator imports are backend-specific.
             assertTrue(generated.contains("private void _write"), backend);
             assertFalse(generated.contains("_writeString(nativeGenerator,"), backend);
-            assertTrue(generated.contains("private static void _writeStringMemberIncludeNulls("), backend);
-            assertFalse(generated.contains("private static void _writeStringMemberOmitNulls("), backend);
-            assertTrue(compiled.generatedSource("fixture/OmitBinder_Impl.java")
-                    .contains("private static void _writeStringMemberOmitNulls("), backend);
+            assertFalse(generated.contains("_writeStringMemberIncludeNulls"), backend);
+            assertFalse(generated.contains("_writeStringMemberOmitNulls"), backend);
+            assertFalse(compiled.generatedSource("fixture/OmitBinder_Impl.java")
+                    .contains("_writeStringMember"), backend);
             assertFalse(generated.contains("boolean includeNulls)"), backend);
             assertTrue(generated.contains("if (value == null)"), backend);
             assertTrue(generated.contains("nativeGenerator.writeString(value);"), backend);
-            assertTrue(generated.contains("_writeStringMemberIncludeNulls(nativeGenerator,"), backend);
             assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);
             assertTrue(generated.contains("_writeObjectMap(generator, nativeGenerator, extras);"), backend);
             // StructuralWriteEmitter is an APT-only abstraction, never a runtime dependency.

@@ -24,7 +24,6 @@ public final class JacksonWriteOperations extends NativeWriteOperations {
         return jackson2 ? "com.fasterxml.jackson.core.JsonGenerator" : "tools.jackson.core.JsonGenerator";
     }
 
-    @Override protected boolean supportsStringMember() { return true; }
     @Override protected boolean directStringWrite() { return true; }
     @Override protected boolean encodedEnums() { return true; }
     @Override protected boolean nativeNumber() { return true; }
@@ -72,24 +71,10 @@ public final class JacksonWriteOperations extends NativeWriteOperations {
         call(out, nativeGenerator, "writeString", expression + " == null ? null : " + expression + ".toString()");
     }
 
-    @Override protected void writeStringMember(JavaWriter out, String helper, String field, String expression) {
-        out.line(helper + "(nativeGenerator, " + field + ", " + expression + ");");
-    }
-
     @Override protected void emitStringHelper(JavaWriter out, String helper) {
         out.beginBlock("private static void " + helper + "(" + nativeGeneratorType()
                 + " nativeGenerator, String value) throws java.io.IOException");
         call(out, "nativeGenerator", "writeString", "value");
-        out.endBlock();
-    }
-
-    @Override protected void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
-        out.beginBlock("private static void " + helper + "(" + nativeGeneratorType()
-                + " nativeGenerator, " + nameType + " name, String value) throws java.io.IOException");
-        if (!includeNulls) out.beginBlock("if (value != null)");
-        call(out, "nativeGenerator", fieldName(), "name.serializedName");
-        call(out, "nativeGenerator", "writeString", "value");
-        if (!includeNulls) out.endBlock();
         out.endBlock();
     }
 

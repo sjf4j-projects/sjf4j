@@ -103,11 +103,6 @@ final class StructuralWriteEmitter {
         for (TypeProperty property : value.properties()) {
             TypePlan child = property.value();
             String expr = TypeWriteSupport.propertyExpression(property, "value");
-            if (child.kind() == TypePlan.Kind.STRING && ops.supportsStringMember()) {
-                // The fused helper evaluates null policy; no separate getter local is needed.
-                ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index++), expr);
-                continue;
-            }
             if (child.kind() == TypePlan.Kind.OPTIONAL) {
                 int position = index++;
                 if (values.includeNulls()) {

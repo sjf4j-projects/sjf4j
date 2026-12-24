@@ -471,16 +471,8 @@ final class WriteEmitter {
         return names.sharedHelper("writeString");
     }
 
-    String stringMemberHelper() {
-        return names.sharedHelper(includeNulls ? "writeStringMemberIncludeNulls"
-                : "writeStringMemberOmitNulls");
-    }
-
     void prepareStringHelpers() {
         stringHelper();
-        if (ops != null && ops.supportsStringMember()) {
-            stringMemberHelper();
-        }
     }
 
     boolean needsStringHelper(TypePlan value) {
@@ -529,18 +521,10 @@ final class WriteEmitter {
         if (ops == null || !ops.directStringWrite()) {
             generated.addHelper(stringHelper(), this::emitStringHelper);
         }
-        if (ops.supportsStringMember()) {
-            String helper = stringMemberHelper();
-            generated.addHelper(helper, out -> emitStringMemberHelper(out, helper));
-        }
     }
 
     private void emitStringHelper(JavaWriter out) {
         ops.emitStringHelper(out, stringHelper());
-    }
-
-    private void emitStringMemberHelper(JavaWriter out, String helper) {
-        ops.emitStringMemberHelper(out, helper, includeNulls);
     }
 
 }

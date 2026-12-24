@@ -73,8 +73,6 @@ public abstract class NativeWriteOperations {
     protected final boolean nativeOutput() { return nativeOutput; }
 
     protected boolean explicitArraySeparators() { return false; }
-    protected boolean supportsStringMember() { return false; }
-
     /** Whether nullable strings can be written directly without a generated helper. */
     protected boolean directStringWrite() { return false; }
 
@@ -125,10 +123,6 @@ public abstract class NativeWriteOperations {
         writeName(out, field == null ? JavaWriter.stringLiteral(name) : field);
     }
 
-    protected void writeStringMember(JavaWriter out, String helper, String field, String expression) {
-        throw new UnsupportedOperationException("No fused string member");
-    }
-
     protected void beforeArrayElement(JavaWriter out, String ordinal) {}
 
     /** Emits a scalar through a backend-specific writer. */
@@ -165,10 +159,6 @@ public abstract class NativeWriteOperations {
         writeScalar(out, "generator", "nativeGenerator", Scalar.STRING, false, "value");
         out.endBlock();
         out.endBlock();
-    }
-
-    protected void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
-        throw new UnsupportedOperationException("No fused string member");
     }
 
     /** Wrapper null writes remain valid even when the consumer uses native scalar operations. */
