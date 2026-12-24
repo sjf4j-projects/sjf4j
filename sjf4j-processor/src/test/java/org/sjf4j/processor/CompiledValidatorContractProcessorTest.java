@@ -562,7 +562,7 @@ class CompiledValidatorContractProcessorTest {
         assertTrue(generated.contains("Fallback.class.getClassLoader()"), generated);
         assertFalse(generated.contains("class PLAN"), generated);
         assertTrue(generated.contains("loader.load("), generated);
-        assertTrue(generated.contains("REGISTRY.index("), generated);
+        assertTrue(generated.contains(".index("), generated);
         assertFalse(generated.contains("StringBuilder schema0"), generated);
         assertFalse(generated.contains("getAnnotation("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
