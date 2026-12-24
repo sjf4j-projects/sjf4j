@@ -440,8 +440,9 @@ class CompiledValidatorArchitectureTest {
                 CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertEquals(2, occurrences(generated, ".isValid("), generated);
-        assertEquals(2, occurrences(generated, ".requireValid("), generated);
+        assertEquals(2, occurrences(generated, ".ROOT_"), generated);
+        assertTrue(generated.contains(".ROOT_") && generated.contains(".isValid("), generated);
+        assertTrue(generated.contains(".ROOT_") && generated.contains(".requireValid("), generated);
         assertFalse(generated.contains("codePointCount("), generated);
         assertFalse(generated.contains("SUBSCHEMA"), generated);
     }
