@@ -257,7 +257,8 @@ class CompiledBinderConformanceTest {
                 helperNames.add(method.getName());
             }
             assertFalse(helperNames.contains("_writeMember"), backend);
-            if (!yaml && !"SIMPLE".equals(backend)) {
+            if (!yaml && !"SIMPLE".equals(backend)
+                    && !"JACKSON2".equals(backend) && !"JACKSON3".equals(backend)) {
                 assertTrue(helperNames.contains("_writeString"), backend);
             }
             if (yaml || "SIMPLE".equals(backend)) {

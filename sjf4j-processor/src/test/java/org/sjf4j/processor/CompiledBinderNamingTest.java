@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CompiledBinderNamingTest {
 
     @Test
-    void retainsOnlyReachableStringHelpersForEachWritePolicy() throws Exception {
+    void doesNotGenerateStringMemberHelpersForEachWritePolicy() throws Exception {
         for (String backend : new String[] {"JACKSON2", "JACKSON3"}) {
             for (boolean include : new boolean[] {true, false}) {
                 Map<String, String> sources = new LinkedHashMap<>();
@@ -27,17 +27,14 @@ class CompiledBinderNamingTest {
                         sources, CodegenProcessor.class);
                 assertTrue(result.success, result.diagnostics());
                 String generated = result.generatedSource("fixture/Binder_Impl.java");
-                String used = include ? "IncludeNulls" : "OmitNulls";
-                String unused = include ? "OmitNulls" : "IncludeNulls";
-                assertTrue(generated.contains("private static void _writeStringMember" + used + "("), generated);
-                assertFalse(generated.contains("private static void _writeStringMember" + unused + "("), generated);
+                assertFalse(generated.contains("_writeStringMember"), generated);
                 assertFalse(generated.contains("private static void _writeString("), generated);
             }
         }
     }
 
     @Test
-    void retainsTransitiveHelpersForFixedWritePolicy() throws Exception {
+    void doesNotGenerateTransitiveStringMemberHelpers() throws Exception {
         for (String backend : new String[] {"JACKSON2", "JACKSON3"}) {
             for (boolean include : new boolean[]{true, false}) {
                 Map<String, String> sources = new LinkedHashMap<>();
@@ -52,17 +49,10 @@ class CompiledBinderNamingTest {
                 NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
                 assertTrue(result.success, result.diagnostics());
                 String generated = result.generatedSource("fixture/Binder_Impl.java");
-                assertEqualsPolicyHelper(generated, include);
+                assertFalse(generated.contains("_writeStringMember"), generated);
+                assertFalse(generated.contains("private static void _writeString("), generated);
             }
         }
-    }
-
-    private static void assertEqualsPolicyHelper(String generated, boolean include) {
-        String used = include ? "IncludeNulls" : "OmitNulls";
-        String unused = include ? "OmitNulls" : "IncludeNulls";
-        assertTrue(generated.contains("private static void _writeStringMember" + used + "("), generated);
-        assertFalse(generated.contains("private static void _writeStringMember" + unused + "("), generated);
-        assertFalse(generated.contains("private static void _writeString("), generated);
     }
 
     @Test
@@ -119,8 +109,7 @@ class CompiledBinderNamingTest {
                 assertTrue(generated.contains("BEAN_NAME2"), backend);
             }
             if ("JACKSON2".equals(backend)) {
-                assertTrue(generated.contains("_writeStringMemberIncludeNulls2("), backend);
-                assertFalse(generated.contains("private static void _writeStringMemberOmitNulls("), backend);
+                assertFalse(generated.contains("_writeStringMember"), backend);
             }
             if ("FASTJSON2".equals(backend)) {
                 assertTrue(generated.contains("_readStatusEnum("), backend);
