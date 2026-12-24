@@ -167,25 +167,29 @@ final class SchemaFallbackEmitter {
             return fallbackType + "." + rootName();
         }
 
-        private String registryName() { return "REGISTRY_" + name; }
+        private String registryName() { return "REGISTRY" + planSuffix(); }
         private String rootName() { return "ROOT_" + name; }
-        private String loadName() { return "_load_" + name; }
-        private String subplanName(String field) { return "SUBPLAN_" + name + "_" + field; }
-        private String scopeName(String field) { return "SCOPE_" + name + "_" + field; }
+        private String loadName() { return "_loadPlan" + planSuffix(); }
+        private String subplanName(String field) { return "SUB_PLAN" + planSuffix() + "_" + field; }
+        private String scopeName(String field) { return "SCOPE" + planSuffix() + "_" + field; }
+
+        private String planSuffix() {
+            return "PLAN".equals(name) ? "" : "_" + name.substring("PLAN".length());
+        }
 
         void useRoot() {
             rootUsed = true;
         }
 
         String subplanReference(String uri) {
-            String field = subplans.computeIfAbsent(uri, key -> "SUBPLAN_" + subplans.size());
+            String field = subplans.computeIfAbsent(uri, key -> Integer.toString(subplans.size()));
             return fallbackType + "." + subplanName(field);
         }
 
         String scopeReference(List<String> scope) {
             if (scope.isEmpty()) return null;
             for (String uri : scope) subplanReference(uri);
-            String field = scopes.computeIfAbsent(scope, key -> "SCOPE_" + scopes.size());
+            String field = scopes.computeIfAbsent(scope, key -> Integer.toString(scopes.size()));
             return fallbackType + "." + scopeName(field);
         }
 
