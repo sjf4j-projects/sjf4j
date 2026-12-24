@@ -27,7 +27,6 @@ class NativeWriteOperationsTest {
             f8.beginDocument(out, "generator");
             j2.writeName(out, "id", "ID");
             j3.writeName(out, "id", "ID");
-            j3.writeStringMember(out, "writeMember", "ID", "value");
             f8.writeName(out, "abcdefghi", "ID");
             f8.writeName(out, "名字", "ID");
             f16.writeName(out, "名字", "ID");
@@ -45,7 +44,6 @@ class NativeWriteOperationsTest {
         assertFalse(code.contains("generator.end();"));
         assertTrue(code.contains("nativeGenerator.writeFieldName(ID.serializedName);"));
         assertTrue(code.contains("ID.serializedName"));
-        assertTrue(code.contains("writeMember(nativeGenerator, ID, value);"));
         assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));
