@@ -113,8 +113,8 @@ class ValidatorCompilerTest {
         assertTrue(secondRef.startsWith("classpath:/META-INF/sjf4j/validators/"), secondRef);
         assertTrue(firstRef.endsWith("/schema.json"), firstRef);
         assertTrue(secondRef.endsWith("/schema.json"), secondRef);
-        assertNotNull(firstApi.getClassLoader().getResource(firstRef.substring("classpath:/".length())));
-        assertNotNull(secondApi.getClassLoader().getResource(secondRef.substring("classpath:/".length())));
+        assertNotNull(firstApi.getClassLoader().getResourceAsStream(firstRef.substring("classpath:/".length())));
+        assertNotNull(secondApi.getClassLoader().getResourceAsStream(secondRef.substring("classpath:/".length())));
     }
 
     private static String validatorClassName(DynamicStreamingValidator validator) {
@@ -131,13 +131,15 @@ class ValidatorCompilerTest {
                 schema, external, SchemaDialect.DRAFT_2020_12, Backend.SIMPLE, true);
         Method parserEntry = validator.getClass().getMethod(
                 "requireValid", StreamingParser.class, boolean.class);
-        ValidJsonSchema annotation = parserEntry.getAnnotation(ValidJsonSchema.class);
+        Method declaration = validator.getClass().getInterfaces()[0].getMethod(
+                "requireValid", StreamingParser.class, boolean.class);
+        ValidJsonSchema annotation = declaration.getAnnotation(ValidJsonSchema.class);
         assertTrue(annotation.ref().startsWith("classpath:/META-INF/sjf4j/validators/"), annotation.ref());
         assertTrue(annotation.externalSchemasRef().startsWith(
                 "classpath:/META-INF/sjf4j/validators/"), annotation.externalSchemasRef());
         ClassLoader loader = validator.getClass().getClassLoader();
-        assertNotNull(loader.getResource(annotation.ref().substring("classpath:/".length())));
-        assertNotNull(loader.getResource(annotation.externalSchemasRef().substring("classpath:/".length())));
+        assertNotNull(loader.getResourceAsStream(annotation.ref().substring("classpath:/".length())));
+        assertNotNull(loader.getResourceAsStream(annotation.externalSchemasRef().substring("classpath:/".length())));
 
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
                 .createParser("{\"a\":1}".getBytes(UTF_8))) {
