@@ -63,8 +63,8 @@ class CompiledCodecRawIOTest {
                         backend + ": native POJO writer was lost");
             }
             if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
-                assertTrue(generated.contains("generator.nativeGenerator()"), backend);
-                assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"),
+                assertFalse(generated.contains("generator.nativeGenerator()"), backend);
+                assertTrue(generated.contains("generator.writeStringValue(((String) rawValue));"),
                         backend + ": direct Jackson codec string write missing");
                 assertTrue(generated.contains("rawValue == null"), backend);
             }
@@ -144,7 +144,7 @@ class CompiledCodecRawIOTest {
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertFalse(generated.contains("private static void _writeString("), backend);
-            assertTrue(generated.contains("generator.writeString(((String) rawValue));"), backend);
+            assertTrue(generated.contains("generator.writeStringValue(((String) rawValue));"), backend);
             assertTrue(generated.contains("rawValue == null"), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {

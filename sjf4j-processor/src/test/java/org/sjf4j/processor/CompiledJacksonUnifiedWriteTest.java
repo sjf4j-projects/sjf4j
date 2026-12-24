@@ -66,10 +66,12 @@ class CompiledJacksonUnifiedWriteTest {
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertTrue(generated.contains("instanceof RandomAccess"), backend);
             assertTrue(generated.contains("generator.nativeGenerator()"), backend);
-            assertFalse(generated.contains("import com.fasterxml.jackson.core."), backend);
-            assertFalse(generated.contains("import tools.jackson.core."), backend);
+            assertTrue(generated.contains(backend.equals("JACKSON2")
+                    ? "import com.fasterxml.jackson.core.JsonGenerator;"
+                    : "import tools.jackson.core.JsonGenerator;"), backend);
+            // Native generator imports are backend-specific.
             assertTrue(generated.contains("private void _write"), backend);
-            assertTrue(generated.contains("_writeString(nativeGenerator,"), backend);
+            assertFalse(generated.contains("_writeString(nativeGenerator,"), backend);
             assertTrue(generated.contains("private static void _writeStringMemberIncludeNulls("), backend);
             assertFalse(generated.contains("private static void _writeStringMemberOmitNulls("), backend);
             assertTrue(compiled.generatedSource("fixture/OmitBinder_Impl.java")

@@ -25,6 +25,7 @@ public final class JacksonWriteOperations extends NativeWriteOperations {
     }
 
     @Override protected boolean supportsStringMember() { return true; }
+    @Override protected boolean directStringWrite() { return true; }
     @Override protected boolean encodedEnums() { return true; }
     @Override protected boolean nativeNumber() { return true; }
 

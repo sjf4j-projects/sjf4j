@@ -75,6 +75,9 @@ public abstract class NativeWriteOperations {
     protected boolean explicitArraySeparators() { return false; }
     protected boolean supportsStringMember() { return false; }
 
+    /** Whether nullable strings can be written directly without a generated helper. */
+    protected boolean directStringWrite() { return false; }
+
     protected String compiledNameType() { return compiledNameType; }
 
     /** Buffered native output capabilities (used by Fastjson2). */

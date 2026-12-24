@@ -58,7 +58,7 @@ class CompiledJacksonMixedPojoWriteTest {
                 assertTrue(generated.contains("nativeGenerator.writeStartObject();"), backend);
                 assertTrue(generated.contains("nativeGenerator.writeNumber(amount"), backend);
                 assertTrue(generated.contains("nativeGenerator.writeString(CHOICE_ENUM")
-                        && generated.contains(".ordinal()]);"), backend);
+                        && generated.contains(".ordinal()].serialized);"), backend);
                 assertTrue(generated.contains("_writeCat"), backend);
                 assertTrue(generated.contains(".serializedName"), backend);
             }

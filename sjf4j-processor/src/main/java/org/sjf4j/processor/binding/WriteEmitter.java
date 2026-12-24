@@ -410,7 +410,11 @@ final class WriteEmitter {
             return;
         }
         if (scalar == Scalar.STRING) {
-            out.line(stringHelper() + "(" + (cursor.nativeOutput() ? nativeGenerator : generator) + ", " + expression + ");");
+            if (cursor.directStringWrite()) {
+                cursor.writeScalar(out, generator, nativeGenerator, scalar, false, expression);
+            } else {
+                out.line(stringHelper() + "(" + (cursor.nativeOutput() ? nativeGenerator : generator) + ", " + expression + ");");
+            }
             return;
         }
         if (enumeration && knownNonNull) {
@@ -522,7 +526,9 @@ final class WriteEmitter {
             portable.registerStringHelper(generated);
             return;
         }
-        generated.addHelper(stringHelper(), this::emitStringHelper);
+        if (ops == null || !ops.directStringWrite()) {
+            generated.addHelper(stringHelper(), this::emitStringHelper);
+        }
         if (ops.supportsStringMember()) {
             String helper = stringMemberHelper();
             generated.addHelper(helper, out -> emitStringMemberHelper(out, helper));
