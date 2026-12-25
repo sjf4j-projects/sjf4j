@@ -13,7 +13,7 @@ It provides consistent semantics across JSON backends, formats, paths, patches, 
 
 ## Rules
 
-- Follow an LTS-first policy for external dependencies.
+- Follow an LTS-first policy for backend dependencies.
 
 - Treat runtime performance as a primary design constraint. Discuss and get approval for potential performance regressions before implementation.
 - Keep hot paths explicit. Prefer metadata precomputation and cache reuse over repeated reflection, scanning, or branching.
