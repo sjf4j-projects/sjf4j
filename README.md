@@ -91,19 +91,7 @@ No special base classes, annotations, or intermediate JSON trees are required.
 
 ## Explore Features
 
-The following table provides an overview of SJF4J's features
-and their corresponding Runtime and Compile-time APIs.
-
-| Feature | Capability | Runtime | Compile-time |
-| --- | --- | --- | --- |
-| Binding | Data Binding | `Sjf4j.from/toXxx()` | `@CompiledBinder` |
-| Navigating | JSONPath Navigation | `JsonPath` | `@CompiledNavigator` |
-| Validating | JSON Schema Validation | `JsonSchema` | `@CompiledValidator` |
-| Mapping | Object Mapping | `Sjf4j.convert()` | `@CompiledMapper` |
-| — | JDBC Result Mapping | — | `@CompiledJdbcMapper` |
-| Patching | JSON Patch & Merge Patch | `JsonPatch` | — |
-| Modeling | Structural Operations | `Nodes` | — |
-
+[Binding](#binding) · [Navigating](#navigating) · [Validating](#validating) · [Mapping](#mapping) · [Patching](#patching) · [Modeling](#modeling)
 
 
 ### Binding
