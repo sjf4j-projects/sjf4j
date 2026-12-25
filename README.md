@@ -29,7 +29,7 @@ bringing data binding, navigation, validation, mapping, and patching together.
   Enjoy flexible runtime APIs and highly optimized compile-time code generation.
 
 
-## Performance at a Glance
+**Performance at a Glance**
 
 ![Performance at a Glance](docs/performance/glance.svg)
 
