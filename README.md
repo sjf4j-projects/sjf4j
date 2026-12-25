@@ -329,10 +329,12 @@ SJF4J's performance and standards compliance are evaluated through independent c
 
 **JSONPath Navigation**
 - [JSONPath Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-benchmark.md) — Jayway JsonPath vs. Runtime and Compiled.
+- [JSONPath Streaming Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-streaming-benchmark.md) — Jackson 2 Tree and ObjectReader vs. Compiled Streaming Navigator.
 - [🔗 JSONPath Comparison](https://cburgmer.github.io/json-path-comparison/) — Cross-implementation specification compatibility.
 
 **JSON Schema Validation**
 - [JSON Schema Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-benchmark.md) — NetworkNT vs. Runtime and Compiled, including roundtrip performance.
+- [JSON Schema Streaming Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-streaming-benchmark.md) — NetworkNT and Corvus Java vs. Runtime, Compiled Node and Compiled Streaming.
 - [🔗 Creek Service](https://www.creekservice.org/json-schema-validation-comparison/) — Independent JVM validation benchmarks.
 - [🔗 Bowtie](https://bowtie.report/) — Cross-language JSON Schema compliance.
 
