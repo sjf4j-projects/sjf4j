@@ -29,6 +29,13 @@ bringing data binding, navigation, validation, mapping, and patching together.
   Enjoy flexible runtime APIs and highly optimized compile-time code generation.
 
 
+## Performance at a Glance
+
+![Performance at a Glance](docs/performance/glance.svg)
+
+See [Benchmarks](https://sjf4j.org/docs/benchmarks) for detailed results.
+
+
 ## Quickstart
 
 SJF4J supports **Java 8+**. Add the modules you need (Gradle):
