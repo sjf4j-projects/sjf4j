@@ -13,6 +13,8 @@ It provides consistent semantics across JSON backends, formats, paths, patches, 
 
 ## Rules
 
+- Use the latest maintained patch release of an LTS series for external library dependencies whenever an LTS series is available. Keep benchmark dependencies aligned with production dependencies. Obtain explicit approval before adopting a non-LTS release.
+
 - Treat runtime performance as a primary design constraint. Discuss and get approval for potential performance regressions before implementation.
 - Keep hot paths explicit. Prefer metadata precomputation and cache reuse over repeated reflection, scanning, or branching.
 - Avoid unnecessary abstractions and duplicate wrappers. Reuse existing serializers, readers, and writers where practical.
