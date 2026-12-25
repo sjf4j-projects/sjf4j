@@ -22,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Unified Runtime and Compiled JSON Schema planning, reference resolution, and validation semantics; optimized generated predicates, evaluated coverage, and streaming traversal.
 - Consolidated Portable streaming reads and writes across compiled components, and isolated backend-native binding strategies.
-- Expanded native compiled binding for Jackson 2/3 and Fastjson2; optimized Fastjson2 and JSON-P writes, Jackson 3 property matching, and generated binding metadata. Gson uses Portable compiled binding.
 - Updated Jackson 3 to 3.3.1, Gson to 2.15.0, Spring Framework to 7.1.1, and Spring Boot to 4.2.1.
 - Made bounded Myers the default array diff strategy, with Indexed fallback when its search budget is exceeded; optimized patch traversal, equality, and copying.
 - Unified codec-aware equality, hashing, path filters, and schema instance semantics; distinguished missing selections from explicit nulls.
