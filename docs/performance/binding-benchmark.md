@@ -47,19 +47,21 @@ The CPU index retains accepted historical entries; the latest published explorat
 
 ## Comparison dependency versions
 
-**Current result version:** `v1.5.5-SNAPSHOT` (2026-12-13); previous results remain in the [release index](#release-index). Other declared benchmark dependencies:
+The measured revision was a `1.5.5-SNAPSHOT` build; the result is labeled by its release series, `1.5.5`.
+
+**Current result version:** `v1.5.5` (2026-12-24); previous results remain in the [release index](#release-index). Other declared benchmark dependencies:
 
 | Backend | Benchmark dependency versions |
 | --- | --- |
-| Jackson2 | Jackson Databind `2.22.4`; Blackbird `2.22.4` |
-| Jackson3 | Jackson Databind `3.1.8`; Blackbird `3.1.8` |
+| Jackson2 | Jackson Databind `2.23.1`; Blackbird `2.23.1` |
+| Jackson3 | Jackson Databind `3.3.0`; Blackbird `3.3.0` |
 | Fastjson2 | `2.0.66` |
-| Gson | `2.13.1` |
-| JSON-P | Jakarta JSON-P API `2.1.3`; Eclipse Parsson `1.1.8` |
-| SnakeYAML | `2.5` |
+| Gson | `2.15.0` |
+| JSON-P | Jakarta JSON-P API `2.1.3`; Eclipse Parsson `1.1.9` |
+| SnakeYAML | `2.7` |
 | Simple | SJF4J built-in backend; no external comparison library |
 
-JMH is `1.37`. Versions above are from `sjf4j-testbench/build.gradle.kts` at the [current JVM snapshot commit](https://github.com/sjf4j-projects/sjf4j/commit/82cdf162e79a9e9df3ce3a91a772e72c4730ceac).
+JMH is `1.37`. Versions above are from `sjf4j-testbench/build.gradle.kts` at the [current JVM snapshot commit](https://github.com/sjf4j-projects/sjf4j/commit/56a714be4f416e15e396615e65837f0cbc8fe89b).
 
 ## Code examples
 
@@ -130,11 +132,11 @@ adapters used by the benchmark.
 
 ## JVM — Temurin JDK 25
 
-### Results — v1.5.5-SNAPSHOT (2026-12-13)
+### Results — v1.5.5 (2026-12-24)
 
-**Full JMH on Temurin 25.0.5.1+2-LTS · 3 independent forks · Best 2 Mean · two seeds · 1/10/100KB.** All **1,008** cases completed in [GitHub Actions run #49089864504](https://github.com/sjf4j-projects/sjf4j/actions/runs/49089864504) at commit `82cdf162e79a`. One thread; five 1s warmup and five 1s measurement iterations; Ubuntu 24.04 Linux x86_64.
+**Full JMH on Temurin 25.0.5.1+2-LTS · 3 independent forks · Best 2 Mean · two seeds · 1/10/100KB.** All **1,008** cases completed in [GitHub Actions run #51634744759](https://github.com/sjf4j-projects/sjf4j/actions/runs/51634744759) at commit `56a714be4f41`. One thread; five 1s warmup and five 1s measurement iterations; Ubuntu 24.04 Linux x86_64.
 
-**Runner CPUs:** Jackson2: Intel Xeon 6975P-C; Jackson3: AMD EPYC 7763; Fastjson2: AMD EPYC 9V74; Gson: AMD EPYC 7763; JSON-P: AMD EPYC 9V74; Simple: AMD EPYC 7763; SnakeYAML: AMD EPYC 7763. These are exploratory shared-hosted-runner measurements (metadata: baseline eligible: no). CPU, JDK and dependency differences prevent controlled cross-run comparisons; compare ratios within each backend run. The historical CPU index remains unchanged.
+**Runner CPUs:** Jackson2: Intel Xeon Platinum 8573C; Jackson3: Intel Xeon Platinum 8370C; Fastjson2: Intel Xeon Platinum 8573C; Gson: AMD EPYC 9V74; JSON-P: AMD EPYC 9V74; Simple: AMD EPYC 7763; SnakeYAML: AMD EPYC 7763. These are exploratory shared-hosted-runner measurements (metadata: baseline eligible: no). CPU, JDK and dependency differences prevent controlled cross-run comparisons; compare ratios within each backend run. The historical CPU index remains unchanged.
 
 #### Workload models
 
@@ -148,67 +150,67 @@ adapters used by the benchmark.
 
 | Operation / Model / Shape | Backend | Native | Blackbird | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Read / Users / POJO | Jackson2 | 204.161 | 174.543 | 190.540 | 165.235 | 1.24× |
-| Read / Users / POJO | Jackson3 | 296.565 | 280.553 | 284.080 | 234.818 | 1.26× |
-| Read / Users / POJO | Fastjson2 | 83.339 | — | 123.281 | 78.106 | 1.07× |
-| Read / Users / POJO | Gson | 403.225 | — | 408.800 | 348.535 | 1.16× |
-| Read / Users / POJO | JSON-P | — | — | 386.925 | 345.335 | — |
-| Read / Users / POJO | Simple | — | — | 516.042 | 451.966 | — |
-| Read / Users / POJO | SnakeYAML | 6,973.611 | — | 4,635.608 | 4,452.510 | 1.57× |
-| Write / Users / POJO | Jackson2 | 183.327 | 156.827 | 145.379 | 143.178 | 1.28× |
-| Write / Users / POJO | Jackson3 | 264.726 | 260.440 | 223.473 | 227.710 | 1.16× |
-| Write / Users / POJO | Fastjson2 | 73.097 | — | 107.253 | 69.586 | 1.05× |
-| Write / Users / POJO | Gson | 538.900 | — | 297.600 | 255.733 | 2.11× |
-| Write / Users / POJO | JSON-P | — | — | 233.236 | 189.107 | — |
-| Write / Users / POJO | Simple | — | — | 673.792 | 627.648 | — |
-| Write / Users / POJO | SnakeYAML | 9,281.368 | — | 4,104.105 | 4,052.633 | 2.29× |
-| Read / Clients / POJO | Jackson2 | 606.803 | 586.936 | 224.475 | 192.805 | 3.15× |
-| Read / Clients / POJO | Jackson3 | 1,000.083 | 988.529 | 347.377 | 281.162 | 3.56× |
-| Read / Clients / POJO | Fastjson2 | 95.168 | — | 136.307 | 90.955 | 1.05× |
-| Read / Clients / POJO | Gson | 1,090.215 | — | 508.443 | 441.045 | 2.47× |
-| Read / Clients / POJO | JSON-P | — | — | 527.554 | 476.044 | — |
-| Read / Clients / POJO | Simple | — | — | 557.196 | 553.586 | — |
-| Read / Clients / POJO | SnakeYAML | 7,387.190 | — | 4,518.061 | 4,414.324 | 1.67× |
-| Write / Clients / POJO | Jackson2 | 337.511 | 319.741 | 254.017 | 233.973 | 1.44× |
-| Write / Clients / POJO | Jackson3 | 457.580 | 456.104 | 394.155 | 356.378 | 1.28× |
-| Write / Clients / POJO | Fastjson2 | 66.928 | — | 106.173 | 67.502 | 0.99× |
-| Write / Clients / POJO | Gson | 623.492 | — | 411.528 | 367.743 | 1.70× |
-| Write / Clients / POJO | JSON-P | — | — | 300.369 | 258.382 | — |
-| Write / Clients / POJO | Simple | — | — | 686.155 | 639.130 | — |
-| Write / Clients / POJO | SnakeYAML | 9,059.036 | — | 4,906.224 | 4,741.939 | 1.91× |
+| Read / Users / POJO | Jackson2 | 265.504 | 229.337 | 252.812 | 215.605 | 1.23× |
+| Read / Users / POJO | Jackson3 | 262.399 | 231.856 | 294.084 | 226.442 | 1.16× |
+| Read / Users / POJO | Fastjson2 | 87.755 | — | 125.503 | 81.850 | 1.07× |
+| Read / Users / POJO | Gson | 321.881 | — | 325.600 | 298.074 | 1.08× |
+| Read / Users / POJO | JSON-P | — | — | 389.685 | 369.598 | — |
+| Read / Users / POJO | Simple | — | — | 542.454 | 471.063 | — |
+| Read / Users / POJO | SnakeYAML | 6,847.868 | — | 4,609.293 | 4,526.765 | 1.51× |
+| Write / Users / POJO | Jackson2 | 226.250 | 193.462 | 179.443 | 171.943 | 1.32× |
+| Write / Users / POJO | Jackson3 | 216.938 | 195.335 | 223.729 | 197.444 | 1.10× |
+| Write / Users / POJO | Fastjson2 | 77.519 | — | 102.210 | 73.553 | 1.05× |
+| Write / Users / POJO | Gson | 315.277 | — | 249.778 | 224.320 | 1.41× |
+| Write / Users / POJO | JSON-P | — | — | 234.063 | 188.371 | — |
+| Write / Users / POJO | Simple | — | — | 673.221 | 624.771 | — |
+| Write / Users / POJO | SnakeYAML | 9,236.564 | — | 4,107.403 | 4,117.900 | 2.24× |
+| Read / Clients / POJO | Jackson2 | 852.733 | 809.764 | 299.543 | 253.877 | 3.36× |
+| Read / Clients / POJO | Jackson3 | 976.186 | 958.675 | 354.512 | 284.858 | 3.43× |
+| Read / Clients / POJO | Fastjson2 | 104.565 | — | 154.212 | 99.942 | 1.05× |
+| Read / Clients / POJO | Gson | 871.129 | — | 395.948 | 365.793 | 2.38× |
+| Read / Clients / POJO | JSON-P | — | — | 527.408 | 487.024 | — |
+| Read / Clients / POJO | Simple | — | — | 586.409 | 548.766 | — |
+| Read / Clients / POJO | SnakeYAML | 7,104.662 | — | 4,549.951 | 4,460.082 | 1.59× |
+| Write / Clients / POJO | Jackson2 | 409.141 | 391.662 | 305.629 | 273.641 | 1.50× |
+| Write / Clients / POJO | Jackson3 | 408.115 | 391.577 | 351.374 | 328.360 | 1.24× |
+| Write / Clients / POJO | Fastjson2 | 72.142 | — | 111.989 | 71.247 | 1.01× |
+| Write / Clients / POJO | Gson | 391.474 | — | 314.019 | 287.805 | 1.36× |
+| Write / Clients / POJO | JSON-P | — | — | 301.222 | 258.797 | — |
+| Write / Clients / POJO | Simple | — | — | 689.208 | 633.904 | — |
+| Write / Clients / POJO | SnakeYAML | 9,072.383 | — | 4,893.681 | 4,831.031 | 1.88× |
 
 **Allocation (B/op, lower is better).** Untrimmed JMH allocation scores averaged equally across both seeds; Native / Compiled is a B/op ratio, not a speedup.
 
 | Operation / Model / Shape | Backend | Native | Blackbird | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Read / Users / POJO | Jackson2 | 330,793 | 330,057 | 327,809 | 327,777 | 1.01× |
-| Read / Users / POJO | Jackson3 | 302,082 | 299,874 | 302,058 | 299,060 | 1.01× |
+| Read / Users / POJO | Jackson2 | 330,794 | 327,850 | 327,810 | 327,778 | 1.01× |
+| Read / Users / POJO | Jackson3 | 306,538 | 304,314 | 302,058 | 300,538 | 1.02× |
 | Read / Users / POJO | Fastjson2 | 297,329 | — | 299,849 | 297,241 | 1.00× |
-| Read / Users / POJO | Gson | 503,939 | — | 501,019 | 501,018 | 1.01× |
-| Read / Users / POJO | JSON-P | — | — | 520,599 | 520,782 | — |
-| Read / Users / POJO | Simple | — | — | 504,236 | 504,235 | — |
-| Read / Users / POJO | SnakeYAML | 9,082,150 | — | 6,825,213 | 6,784,732 | 1.34× |
-| Write / Users / POJO | Jackson2 | 199,054 | 198,318 | 112,061 | 112,061 | 1.78× |
-| Write / Users / POJO | Jackson3 | 199,072 | 198,334 | 112,086 | 112,086 | 1.78× |
-| Write / Users / POJO | Fastjson2 | 105,117 | — | 105,061 | 105,060 | 1.00× |
-| Write / Users / POJO | Gson | 522,168 | — | 216,358 | 216,358 | 2.41× |
-| Write / Users / POJO | JSON-P | — | — | 317,177 | 317,177 | — |
+| Read / Users / POJO | Gson | 503,954 | — | 501,042 | 501,042 | 1.01× |
+| Read / Users / POJO | JSON-P | — | — | 520,897 | 520,804 | — |
+| Read / Users / POJO | Simple | — | — | 504,244 | 504,243 | — |
+| Read / Users / POJO | SnakeYAML | 9,172,578 | — | 6,826,753 | 6,843,382 | 1.34× |
+| Write / Users / POJO | Jackson2 | 199,054 | 196,110 | 112,061 | 112,061 | 1.78× |
+| Write / Users / POJO | Jackson3 | 199,069 | 198,334 | 112,086 | 112,085 | 1.78× |
+| Write / Users / POJO | Fastjson2 | 105,117 | — | 105,061 | 105,061 | 1.00× |
+| Write / Users / POJO | Gson | 519,966 | — | 216,358 | 216,358 | 2.40× |
+| Write / Users / POJO | JSON-P | — | — | 317,176 | 317,176 | — |
 | Write / Users / POJO | Simple | — | — | 216,169 | 216,168 | — |
-| Write / Users / POJO | SnakeYAML | 6,824,614 | — | 5,866,153 | 5,866,153 | 1.16× |
-| Read / Clients / POJO | Jackson2 | 1,241,410 | 1,225,251 | 282,794 | 282,905 | 4.39× |
-| Read / Clients / POJO | Jackson3 | 1,213,206 | 1,198,229 | 262,144 | 258,397 | 4.70× |
+| Write / Users / POJO | SnakeYAML | 6,830,570 | — | 5,866,153 | 5,866,153 | 1.16× |
+| Read / Clients / POJO | Jackson2 | 1,241,406 | 1,223,376 | 282,794 | 282,906 | 4.39× |
+| Read / Clients / POJO | Jackson3 | 1,213,249 | 1,199,467 | 257,072 | 258,506 | 4.69× |
 | Read / Clients / POJO | Fastjson2 | 255,213 | — | 256,333 | 256,445 | 1.00× |
-| Read / Clients / POJO | Gson | 1,399,435 | — | 486,072 | 486,215 | 2.88× |
-| Read / Clients / POJO | JSON-P | — | — | 589,882 | 591,384 | — |
-| Read / Clients / POJO | Simple | — | — | 437,976 | 438,120 | — |
-| Read / Clients / POJO | SnakeYAML | 9,316,559 | — | 6,298,560 | 6,298,703 | 1.48× |
-| Write / Clients / POJO | Jackson2 | 333,146 | 316,993 | 211,482 | 211,482 | 1.58× |
-| Write / Clients / POJO | Jackson3 | 333,160 | 317,010 | 211,507 | 211,507 | 1.58× |
-| Write / Clients / POJO | Fastjson2 | 110,524 | — | 110,469 | 110,468 | 1.00× |
-| Write / Clients / POJO | Gson | 716,744 | — | 352,871 | 352,871 | 2.03× |
-| Write / Clients / POJO | JSON-P | — | — | 432,584 | 432,584 | — |
-| Write / Clients / POJO | Simple | — | — | 352,681 | 352,681 | — |
-| Write / Clients / POJO | SnakeYAML | 6,539,891 | — | 5,724,611 | 5,724,609 | 1.14× |
+| Read / Clients / POJO | Gson | 1,399,440 | — | 486,095 | 486,239 | 2.88× |
+| Read / Clients / POJO | JSON-P | — | — | 589,534 | 591,052 | — |
+| Read / Clients / POJO | Simple | — | — | 437,984 | 438,128 | — |
+| Read / Clients / POJO | SnakeYAML | 9,312,045 | — | 6,298,560 | 6,304,197 | 1.48× |
+| Write / Clients / POJO | Jackson2 | 333,146 | 315,123 | 211,482 | 211,482 | 1.58× |
+| Write / Clients / POJO | Jackson3 | 333,160 | 317,008 | 211,506 | 211,506 | 1.58× |
+| Write / Clients / POJO | Fastjson2 | 110,529 | — | 110,469 | 110,469 | 1.00× |
+| Write / Clients / POJO | Gson | 694,975 | — | 352,870 | 352,870 | 1.97× |
+| Write / Clients / POJO | JSON-P | — | — | 432,582 | 432,584 | — |
+| Write / Clients / POJO | Simple | — | — | 352,681 | 352,680 | — |
+| Write / Clients / POJO | SnakeYAML | 6,539,853 | — | 5,724,611 | 5,724,610 | 1.14× |
 
 #### 100KB Map measurements
 
@@ -216,69 +218,69 @@ adapters used by the benchmark.
 
 | Operation / Model / Shape | Backend | Native | Blackbird | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Read / Users / Map | Jackson2 | 202.172 | 200.866 | 201.696 | 197.045 | 1.03× |
-| Read / Users / Map | Jackson3 | 299.346 | 290.631 | 286.597 | 283.572 | 1.06× |
-| Read / Users / Map | Fastjson2 | 133.758 | — | 135.287 | 134.846 | 0.99× |
-| Read / Users / Map | Gson | 413.600 | — | 373.545 | 371.842 | 1.11× |
-| Read / Users / Map | JSON-P | — | — | 388.703 | 381.813 | — |
-| Read / Users / Map | Simple | — | — | 517.314 | 505.840 | — |
-| Read / Users / Map | SnakeYAML | 6,907.415 | — | 4,568.395 | 4,562.825 | 1.51× |
-| Write / Users / Map | Jackson2 | 180.147 | 183.471 | 166.409 | 168.113 | 1.07× |
-| Write / Users / Map | Jackson3 | 288.537 | 288.172 | 243.157 | 242.823 | 1.19× |
-| Write / Users / Map | Fastjson2 | 128.170 | — | 130.442 | 130.502 | 0.98× |
-| Write / Users / Map | Gson | 526.510 | — | 281.275 | 274.602 | 1.92× |
-| Write / Users / Map | JSON-P | — | — | 214.565 | 214.355 | — |
-| Write / Users / Map | Simple | — | — | 652.233 | 651.092 | — |
-| Write / Users / Map | SnakeYAML | 9,184.548 | — | 4,169.061 | 4,221.696 | 2.18× |
-| Read / Clients / Map | Jackson2 | 207.175 | 207.552 | 206.085 | 200.343 | 1.03× |
-| Read / Clients / Map | Jackson3 | 295.790 | 295.683 | 294.209 | 286.357 | 1.03× |
-| Read / Clients / Map | Fastjson2 | 153.689 | — | 158.206 | 157.595 | 0.98× |
-| Read / Clients / Map | Gson | 526.376 | — | 478.882 | 484.671 | 1.09× |
-| Read / Clients / Map | JSON-P | — | — | 404.419 | 410.329 | — |
-| Read / Clients / Map | Simple | — | — | 554.947 | 559.527 | — |
-| Read / Clients / Map | SnakeYAML | 6,433.152 | — | 4,434.858 | 4,406.470 | 1.46× |
-| Write / Clients / Map | Jackson2 | 174.723 | 175.566 | 163.257 | 162.438 | 1.08× |
-| Write / Clients / Map | Jackson3 | 262.633 | 262.971 | 239.969 | 237.092 | 1.11× |
-| Write / Clients / Map | Fastjson2 | 116.970 | — | 118.410 | 118.333 | 0.99× |
-| Write / Clients / Map | Gson | 502.100 | — | 282.175 | 280.922 | 1.79× |
-| Write / Clients / Map | JSON-P | — | — | 216.127 | 215.509 | — |
-| Write / Clients / Map | Simple | — | — | 574.464 | 574.645 | — |
-| Write / Clients / Map | SnakeYAML | 9,683.269 | — | 4,691.670 | 4,733.595 | 2.05× |
+| Read / Users / Map | Jackson2 | 266.096 | 266.361 | 261.799 | 257.962 | 1.03× |
+| Read / Users / Map | Jackson3 | 308.019 | 308.717 | 307.897 | 291.671 | 1.06× |
+| Read / Users / Map | Fastjson2 | 148.324 | — | 149.430 | 150.038 | 0.99× |
+| Read / Users / Map | Gson | 321.055 | — | 294.892 | 304.658 | 1.05× |
+| Read / Users / Map | JSON-P | — | — | 388.177 | 389.182 | — |
+| Read / Users / Map | Simple | — | — | 540.482 | 531.607 | — |
+| Read / Users / Map | SnakeYAML | 6,636.779 | — | 4,581.371 | 4,632.059 | 1.43× |
+| Write / Users / Map | Jackson2 | 230.708 | 230.638 | 204.935 | 208.565 | 1.11× |
+| Write / Users / Map | Jackson3 | 290.231 | 286.883 | 250.106 | 250.312 | 1.16× |
+| Write / Users / Map | Fastjson2 | 121.867 | — | 122.087 | 122.000 | 1.00× |
+| Write / Users / Map | Gson | 314.720 | — | 227.528 | 227.137 | 1.39× |
+| Write / Users / Map | JSON-P | — | — | 213.833 | 213.284 | — |
+| Write / Users / Map | Simple | — | — | 651.500 | 651.065 | — |
+| Write / Users / Map | SnakeYAML | 8,782.988 | — | 4,115.193 | 4,144.318 | 2.12× |
+| Read / Clients / Map | Jackson2 | 275.037 | 273.702 | 268.565 | 264.357 | 1.04× |
+| Read / Clients / Map | Jackson3 | 313.116 | 311.999 | 310.402 | 303.875 | 1.03× |
+| Read / Clients / Map | Fastjson2 | 176.560 | — | 179.462 | 179.959 | 0.98× |
+| Read / Clients / Map | Gson | 364.173 | — | 364.422 | 378.764 | 0.96× |
+| Read / Clients / Map | JSON-P | — | — | 407.085 | 414.396 | — |
+| Read / Clients / Map | Simple | — | — | 596.520 | 589.390 | — |
+| Read / Clients / Map | SnakeYAML | 6,083.053 | — | 4,417.001 | 4,492.404 | 1.35× |
+| Write / Clients / Map | Jackson2 | 228.801 | 228.628 | 198.348 | 201.334 | 1.14× |
+| Write / Clients / Map | Jackson3 | 273.019 | 272.256 | 241.861 | 240.205 | 1.14× |
+| Write / Clients / Map | Fastjson2 | 115.651 | — | 115.586 | 116.128 | 1.00× |
+| Write / Clients / Map | Gson | 309.549 | — | 236.152 | 230.865 | 1.34× |
+| Write / Clients / Map | JSON-P | — | — | 216.848 | 216.184 | — |
+| Write / Clients / Map | Simple | — | — | 575.378 | 573.917 | — |
+| Write / Clients / Map | SnakeYAML | 9,585.795 | — | 4,675.089 | 4,696.397 | 2.04× |
 
 **Allocation (B/op, lower is better).**
 
 | Operation / Model / Shape | Backend | Native | Blackbird | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Read / Users / Map | Jackson2 | 637,397 | 637,397 | 589,697 | 589,665 | 1.08× |
-| Read / Users / Map | Jackson3 | 613,134 | 611,646 | 562,378 | 562,346 | 1.09× |
-| Read / Users / Map | Fastjson2 | 557,157 | — | 570,965 | 569,834 | 0.98× |
-| Read / Users / Map | Gson | 742,499 | — | 767,687 | 767,663 | 0.97× |
+| Read / Users / Map | Jackson2 | 637,398 | 637,405 | 589,698 | 589,666 | 1.08× |
+| Read / Users / Map | Jackson3 | 611,670 | 608,694 | 562,378 | 562,346 | 1.09× |
+| Read / Users / Map | Fastjson2 | 557,157 | — | 567,408 | 568,048 | 0.98× |
+| Read / Users / Map | Gson | 768,134 | — | 767,710 | 767,710 | 1.00× |
 | Read / Users / Map | JSON-P | — | — | 802,947 | 802,947 | — |
-| Read / Users / Map | Simple | — | — | 766,124 | 766,124 | — |
-| Read / Users / Map | SnakeYAML | 9,353,643 | — | 7,030,900 | 7,049,380 | 1.33× |
-| Write / Users / Map | Jackson2 | 196,111 | 196,111 | 112,061 | 112,061 | 1.75× |
+| Read / Users / Map | Simple | — | — | 766,132 | 766,132 | — |
+| Read / Users / Map | SnakeYAML | 9,353,777 | — | 7,061,524 | 7,107,839 | 1.32× |
+| Write / Users / Map | Jackson2 | 196,111 | 196,110 | 112,061 | 112,061 | 1.75× |
 | Write / Users / Map | Jackson3 | 196,127 | 196,126 | 112,086 | 112,086 | 1.75× |
 | Write / Users / Map | Fastjson2 | 105,117 | — | 105,061 | 105,061 | 1.00× |
-| Write / Users / Map | Gson | 513,704 | — | 216,358 | 216,358 | 2.37× |
+| Write / Users / Map | Gson | 511,510 | — | 216,358 | 216,358 | 2.36× |
 | Write / Users / Map | JSON-P | — | — | 317,176 | 317,176 | — |
 | Write / Users / Map | Simple | — | — | 218,377 | 218,377 | — |
-| Write / Users / Map | SnakeYAML | 6,805,913 | — | 5,866,154 | 5,866,154 | 1.16× |
-| Read / Clients / Map | Jackson2 | 512,285 | 512,292 | 479,905 | 479,873 | 1.07× |
-| Read / Clients / Map | Jackson3 | 480,463 | 482,645 | 447,178 | 447,167 | 1.07× |
-| Read / Clients / Map | Fastjson2 | 440,401 | — | 454,677 | 455,269 | 0.97× |
-| Read / Clients / Map | Gson | 676,136 | — | 684,999 | 684,975 | 0.99× |
-| Read / Clients / Map | JSON-P | — | — | 703,971 | 703,972 | — |
-| Read / Clients / Map | Simple | — | — | 631,788 | 631,788 | — |
-| Read / Clients / Map | SnakeYAML | 8,426,682 | — | 6,439,051 | 6,439,051 | 1.31× |
+| Write / Users / Map | SnakeYAML | 6,805,245 | — | 5,866,153 | 5,866,153 | 1.16× |
+| Read / Clients / Map | Jackson2 | 512,286 | 512,293 | 479,906 | 479,874 | 1.07× |
+| Read / Clients / Map | Jackson3 | 478,290 | 482,445 | 447,178 | 447,151 | 1.07× |
+| Read / Clients / Map | Fastjson2 | 440,401 | — | 454,677 | 454,645 | 0.97× |
+| Read / Clients / Map | Gson | 686,847 | — | 685,023 | 685,023 | 1.00× |
+| Read / Clients / Map | JSON-P | — | — | 703,971 | 703,971 | — |
+| Read / Clients / Map | Simple | — | — | 631,796 | 631,796 | — |
+| Read / Clients / Map | SnakeYAML | 8,437,634 | — | 6,439,051 | 6,439,052 | 1.31× |
 | Write / Clients / Map | Jackson2 | 209,232 | 209,233 | 120,425 | 120,425 | 1.74× |
-| Write / Clients / Map | Jackson3 | 209,248 | 209,248 | 120,450 | 120,450 | 1.74× |
+| Write / Clients / Map | Jackson3 | 209,249 | 209,247 | 120,450 | 120,450 | 1.74× |
 | Write / Clients / Map | Fastjson2 | 111,701 | — | 111,645 | 111,645 | 1.00× |
-| Write / Clients / Map | Gson | 578,648 | — | 261,742 | 261,742 | 2.21× |
-| Write / Clients / Map | JSON-P | — | — | 335,697 | 335,697 | — |
-| Write / Clients / Map | Simple | — | — | 280,708 | 280,708 | — |
-| Write / Clients / Map | SnakeYAML | 6,499,601 | — | 5,633,522 | 5,633,522 | 1.15× |
+| Write / Clients / Map | Gson | 556,894 | — | 261,742 | 261,742 | 2.13× |
+| Write / Clients / Map | JSON-P | — | — | 335,698 | 335,697 | — |
+| Write / Clients / Map | Simple | — | — | 283,320 | 283,320 | — |
+| Write / Clients / Map | SnakeYAML | 6,499,513 | — | 5,633,521 | 5,633,521 | 1.15× |
 
-**[Complete 1/10/100KB report](binding/2026-12-13-v1.5.5-snapshot-jvm.md)** · **[Combined JMH artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49089864504/artifacts/16670376911)**. The full report includes the eight seed-specific cases with more than 15% fork-mean dispersion.
+**[Complete 1/10/100KB report](binding/2026-12-24-v1.5.5-jvm.md)** · **[Combined JMH artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/51634744759/artifacts/17795330430)**. The raw artifact retains all seed-specific fork data.
 
 ## Baseline policy
 
@@ -416,6 +418,7 @@ BINDING_BACKEND=jackson2 ./scripts/benchmark-binding.sh full
 
 | Release | Commit | JDK | Suite | Results |
 | --- | --- | --- | --- | --- |
+| v1.5.5 (GitHub Actions; exploratory) | `56a714be4f41` | 25.0.5.1+2 | 3 | [Full 1/10/100KB report](binding/2026-12-24-v1.5.5-jvm.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/51634744759) |
 | v1.5.5-SNAPSHOT (GitHub Actions; exploratory) | `82cdf162e79a` | 25.0.5.1+2 | 3 | [Full 1/10/100KB report](binding/2026-12-13-v1.5.5-snapshot-jvm.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/49089864504) |
 | v1.5.2-SNAPSHOT (GitHub Actions; exploratory) | `555137cf7a98` | 25.0.5 | 3 | [Full 1/10/100KB report](binding/2026-11-17-v1.5.2-snapshot-jvm.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/44011622909) |
 | v1.5.1-SNAPSHOT (GitHub Actions; exploratory) | `13e34997b895` | 25.0.5 | 3 | [Full 1/10/100KB report](binding/2026-11-13-v1.5.1-snapshot-jvm.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/43359529434) |
