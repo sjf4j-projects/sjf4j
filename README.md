@@ -323,27 +323,27 @@ See [Compiled APIs](https://sjf4j.org/docs/compiled) for generation details and 
 SJF4J's performance and standards compliance are evaluated through independent comparisons and [JMH](https://github.com/openjdk/jmh) benchmarks.
 
 **JSON Binding**
-- [Binding Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/binding-benchmark.md) — Native JSON backends vs. Runtime and Compiled.
-- [Binding Native Image Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/binding-native-benchmark.md) — GraalVM AOT, direct library Binding vs. Runtime and Compiled.
+- [Binding Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/binding-benchmark.md) — Native JSON backends vs. Runtime and Compiled.
+- [Binding Native Image Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/binding-native-benchmark.md) — GraalVM AOT, direct library Binding vs. Runtime and Compiled.
 - [🔗 Java JSON Benchmark](https://github.com/fabienrenaud/java-json-benchmark) — Independent JSON library benchmarks.
 
 **JSONPath Navigation**
-- [JSONPath Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-benchmark.md) — Jayway JsonPath vs. Runtime and Compiled.
-- [JSONPath Streaming Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-streaming-benchmark.md) — Jackson 2 Tree and ObjectReader vs. Compiled Streaming Navigator.
+- [JSONPath Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-benchmark.md) — Jayway JsonPath vs. Runtime and Compiled.
+- [JSONPath Streaming Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/path-streaming-benchmark.md) — Jackson 2 Tree and ObjectReader vs. Compiled Streaming Navigator.
 - [🔗 JSONPath Comparison](https://cburgmer.github.io/json-path-comparison/) — Cross-implementation specification compatibility.
 
 **JSON Schema Validation**
-- [JSON Schema Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-benchmark.md) — NetworkNT vs. Runtime and Compiled, including roundtrip performance.
-- [JSON Schema Streaming Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-streaming-benchmark.md) — NetworkNT and Corvus Java vs. Runtime, Compiled Node and Compiled Streaming.
+- [JSON Schema Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-benchmark.md) — NetworkNT vs. Runtime and Compiled, including roundtrip performance.
+- [JSON Schema Streaming Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/schema-streaming-benchmark.md) — NetworkNT and Corvus vs. Runtime, Compiled Streaming.
 - [🔗 Creek Service](https://www.creekservice.org/json-schema-validation-comparison/) — Independent JVM validation benchmarks.
 - [🔗 Bowtie](https://bowtie.report/) — Cross-language JSON Schema compliance.
 
 **Object Mapping**
-- [Object Mapping Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/mapping-benchmark.md) — MapStruct vs. CompiledMapper.
+- [Object Mapping Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/mapping-benchmark.md) — MapStruct vs. CompiledMapper.
 - [🔗 Java Object Mapper Benchmark](https://github.com/arey/java-object-mapper-benchmark) — Independent comparison with Java mapping frameworks.
 
 **JDBC Result Mapping**
-- [JDBC Mapping Full Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/jdbc-mapping-benchmark.md) — Spring JDBC and MyBatis vs. CompiledJdbcMapper.
+- [JDBC Mapping Benchmarks](https://github.com/sjf4j-projects/sjf4j/blob/main/docs/performance/jdbc-mapping-benchmark.md) — Spring JDBC and MyBatis vs. CompiledJdbcMapper.
 
 
 Learn more → [Benchmarks](https://sjf4j.org/docs/benchmarks)
