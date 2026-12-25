@@ -33,8 +33,6 @@ bringing data binding, navigation, validation, mapping, and patching together.
 
 ![Performance at a Glance](docs/performance/glance.svg)
 
-[**Explore Benchmarks**](https://sjf4j.org/docs/benchmarks)
-
 
 ## Quickstart
 
