@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## [1.5.5] - 2026.12.25
+
 ### Added
 - Added streaming JSONPath and JSON Pointer navigation to `@CompiledNavigator`, with typed Get/Find results, early termination, and opt-in subtree materialization for unsupported selectors.
 - Added streaming JSON Schema validation to `@CompiledValidator` for `String`, `byte[]`, `Reader`, `InputStream`, and `StreamingParser`, with direct validation and optional local fallback.
@@ -38,12 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OperationRegistry.register()` rejects duplicate operation names; built-in operations no longer retain irrelevant fields.
 - Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`.
 - Updated the streaming parser/generator SPI around logical value traversal and explicit `beginDocument()` / `endDocument()` boundaries. Removed obsolete Jackson native cursor helpers.
-- Removed `ExternalNode.convertContainer()` and adapter access-metadata methods; adapters now provide native reads, membership, size, and child type information.
-- Structural path Ensure and conditional writes no longer treat native JSON null as an absent container.
-- Reworked generated-code support APIs in `NodeWalker`, `NodeMapper`, `PathSupport`, `FunctionRegistry`, and `SchemaSupport`.
-- Removed `SchemaRegistry.contains()`; global schema references resolve against global resources.
-- Moved schema annotations to `sjf4j-schema` without changing their Java package.
-- Removed the unpublished `sjf4j` aggregate Gradle subproject.
 
 **Migration:** Align all SJF4J module versions, update affected patch and mapping APIs, custom adapters and streaming integrations, and regenerate and recompile all affected Compiled implementations (including those shipped in dependencies). Previously generated code may be binary-incompatible with the new runtime and backend jars.
 
