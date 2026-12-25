@@ -29,6 +29,13 @@ bringing data binding, navigation, validation, mapping, and patching together.
   Enjoy flexible runtime APIs and highly optimized compile-time code generation.
 
 
+**Performance at a Glance**
+
+![Performance at a Glance](docs/performance/glance.svg)
+
+[https://sjf4j.org](https://sjf4j.org)
+
+
 ## Quickstart
 
 SJF4J supports **Java 8+**. Add the modules you need (Gradle):
@@ -84,19 +91,7 @@ No special base classes, annotations, or intermediate JSON trees are required.
 
 ## Explore Features
 
-The following table provides an overview of SJF4J's features
-and their corresponding Runtime and Compile-time APIs.
-
-| Feature | Capability | Runtime | Compile-time |
-| --- | --- | --- | --- |
-| Binding | Data Binding | `Sjf4j.from/toXxx()` | `@CompiledBinder` |
-| Navigating | JSONPath Navigation | `JsonPath` | `@CompiledNavigator` |
-| Validating | JSON Schema Validation | `JsonSchema` | `@CompiledValidator` |
-| Mapping | Object Mapping | `Sjf4j.convert()` | `@CompiledMapper` |
-| — | JDBC Result Mapping | — | `@CompiledJdbcMapper` |
-| Patching | JSON Patch & Merge Patch | `JsonPatch` | — |
-| Modeling | Structural Operations | `Nodes` | — |
-
+SJF4J provides flexible runtime APIs and optimized compile-time APIs for working directly with Java objects through JSON semantics.
 
 
 ### Binding

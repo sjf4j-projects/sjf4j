@@ -1,0 +1,65 @@
+[
+  {
+    "id": "binding",
+    "label": "Data Binding on JVM",
+    "speedup": "1.23×",
+    "baseline": "vs. direct Jackson 2",
+    "workload": "100KB Users POJO read"
+  },
+  {
+    "id": "native",
+    "label": "GraalVM Native Image",
+    "speedup": "1.32×",
+    "baseline": "vs. direct Jackson 2",
+    "workload": "100KB Users POJO read"
+  },
+  {
+    "id": "navigation",
+    "label": "JSONPath Navigation",
+    "speedup": "25.24×",
+    "baseline": "vs. Jayway JsonPath",
+    "workload": "100KB Map/List direct"
+  },
+  {
+    "id": "streaming-navigation",
+    "label": "Streaming Navigation",
+    "speedup": "3905×",
+    "baseline": "vs. Jackson 2 Tree",
+    "workload": "1 MiB User Get · Head"
+  },
+  {
+    "id": "validation",
+    "label": "JSON Schema Validation",
+    "speedup": "44.42×",
+    "baseline": "vs. SJF4J Runtime",
+    "workload": "Creek POJO validation"
+  },
+  {
+    "id": "streaming-validation",
+    "label": "Streaming Validation",
+    "speedup": "5.71×",
+    "baseline": "vs. NetworkNT",
+    "workload": "Creek parse and validate"
+  },
+  {
+    "id": "mapping",
+    "label": "Object Mapping",
+    "speedup": "1.31×",
+    "baseline": "vs. MapStruct",
+    "workload": "extended Order, 100KB"
+  },
+  {
+    "id": "jdbc",
+    "label": "JDBC Result Mapping",
+    "speedup": "16.03×",
+    "baseline": "vs. Spring JDBC",
+    "workload": "1,000 POJO rows"
+  },
+  {
+    "id": "patch",
+    "label": "JSON Patch",
+    "speedup": "7.94×",
+    "baseline": "vs. zjsonpatch",
+    "workload": "100KB JsonNode in-place"
+  }
+]
