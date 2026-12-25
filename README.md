@@ -91,7 +91,9 @@ No special base classes, annotations, or intermediate JSON trees are required.
 
 ## Explore Features
 
-[Binding](#binding) · [Navigating](#navigating) · [Validating](#validating) · [Mapping](#mapping) · [Patching](#patching) · [Modeling](#modeling)
+SJF4J provides flexible runtime APIs and optimized compile-time APIs for working directly with Java objects through JSON semantics.
+
+[Binding](https://sjf4j.org/docs/binding) · [Navigating](https://sjf4j.org/docs/navigating) · [Validating](https://sjf4j.org/docs/validating) · [Mapping](https://sjf4j.org/docs/mapping) · [Patching](https://sjf4j.org/docs/patching) · [Modeling](https://sjf4j.org/docs/modeling)
 
 
 ### Binding
