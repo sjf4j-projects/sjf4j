@@ -8,13 +8,13 @@ The primary workload is
 
 ## Comparison dependency versions
 
-**SJF4J version:** `v1.5.5-SNAPSHOT`.
+**SJF4J version:** `v1.5.5` (release-series label; measured source declares `1.5.6-SNAPSHOT`).
 
-Declared versions for the [Full benchmark commit](https://github.com/sjf4j-projects/sjf4j/commit/8c67754e2f3c1cc460e24574bf53a98dd438946a):
+Declared versions for the [Full benchmark commit](https://github.com/sjf4j-projects/sjf4j/commit/df20bf6b8989b694774738424bc76edf5b6cc7b3):
 
 | Component | Version | Role |
 | --- | --- | --- |
-| Jackson2 Databind | `2.22.4` | JsonNode validation input and roundtrip comparison |
+| Jackson2 Databind | `2.23.1` | JsonNode validation input and roundtrip comparison |
 | NetworkNT JSON Schema Validator | `2.0.5` | External JSON Schema validation comparison |
 | Corvus Java (`corvus-json-schema`) | `0.1.6` | JsonDocument and direct byte validation |
 | JMH | `1.37` | Benchmark harness |
@@ -76,12 +76,12 @@ The Creek schema and TestModel originate from
 
 ## JVM — Temurin JDK 25
 
-### Results — v1.5.5-SNAPSHOT (2026-12-18)
+### Results — v1.5.5 (2026-12-25)
 
 **Full JMH · 3 independent forks · Best 2 Mean · 5 × 1s warmup / 5 × 1s measurement · 1 thread.**
-All **12** cases completed in [GitHub Actions run #50344353621](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621) at commit `8c67754e2f3c`. Ubuntu 24.04 x86_64, Temurin **25.0.5.1+2-LTS**.
+All **12** cases completed in [GitHub Actions run #51708888145](https://github.com/sjf4j-projects/sjf4j/actions/runs/51708888145) at commit `df20bf6b8989`. Ubuntu 24.04 x86_64, Temurin **25.0.5.1+2-LTS**.
 
-**Runner CPUs:** Validation: Intel Xeon 6975P-C; Roundtrip: Intel Xeon Platinum 8573C. These are separate GitHub-hosted runners; compare methods **within the same group**, not absolute times across groups or historical releases.
+**Runner CPUs:** Validation: Intel Xeon Platinum 8573C; Roundtrip: Intel Xeon 6975P-C. These are separate GitHub-hosted runners; compare methods **within the same group**, not absolute times across groups or historical releases.
 
 #### Validation
 
@@ -91,18 +91,18 @@ Only validation of **prebuilt inputs** is timed. The POJO, Map, Jackson2 JsonNod
 
 | Input | NetworkNT | Corvus | Runtime | NetworkNT / Runtime | Compiled | Runtime / Compiled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| POJO | — | — | 2.172 | — | **0.049** | **44.42×** |
-| Map | — | — | 1.583 | — | **0.280** | **5.65×** |
-| Jackson2 JsonNode | 7.165 | — | **2.869** | **2.50×** | — | — |
-| Corvus JsonDocument | — | **0.122** | — | — | — | — |
+| POJO | — | — | 2.961 | — | **0.056** | **52.99×** |
+| Map | — | — | 2.144 | — | **0.373** | **5.74×** |
+| Jackson2 JsonNode | 9.873 | — | **3.954** | **2.50×** | — | — |
+| Corvus JsonDocument | — | **0.159** | — | — | — | — |
 
 **Allocation (B/op, lower is better).** Untrimmed JMH `gc.alloc.rate.norm`.
 
 | Input | NetworkNT | Corvus | Runtime | Compiled |
 | --- | ---: | ---: | ---: | ---: |
-| POJO | — | — | 2,152 | 0 |
+| POJO | — | — | 2,173 | 0 |
 | Map | — | — | 840 | 64 |
-| Jackson2 JsonNode | 23,768 | — | 840 | — |
+| Jackson2 JsonNode | 23,768 | — | 861 | — |
 | Corvus JsonDocument | — | 0 | — | — |
 
 #### Roundtrip
@@ -111,15 +111,15 @@ Each method serializes the **same Creek POJO** to fresh JSON bytes and deseriali
 
 | Implementation | µs/op | B/op |
 | --- | ---: | ---: |
-| Jackson2 (without validation) | 5.764 | 8,080 |
-| CompiledBinder (without validation) | 4.768 | 6,760 |
-| Jackson2 + NetworkNT | 19.202 | 39,736 |
-| Jackson2 + Corvus | 7.369 | 8,272 |
-| **CompiledBinder + CompiledValidator** | **4.942** | **6,760** |
+| Jackson2 (without validation) | 4.365 | 8,080 |
+| CompiledBinder (without validation) | 3.588 | 6,760 |
+| Jackson2 + NetworkNT | 14.594 | 40,120 |
+| Jackson2 + Corvus | 5.643 | 7,888 |
+| **CompiledBinder + CompiledValidator** | **3.652** | **6,760** |
 
-**Key result:** CompiledBinder + CompiledValidator completes the roundtrip **with validation** at **1.17×** Jackson2 without validation, **1.49×** the Jackson2 + Corvus pipeline, and **3.89×** the Jackson2 + NetworkNT pipeline. These are complete roundtrip comparisons, not isolated validation speedups. Its allocation equals CompiledBinder without validation in this workload.
+**Key result:** CompiledBinder + CompiledValidator completes the roundtrip **with validation** at **1.20×** Jackson2 without validation, **1.55×** the Jackson2 + Corvus pipeline, and **4.00×** the Jackson2 + NetworkNT pipeline. These are complete roundtrip comparisons, not isolated validation speedups. Its allocation equals CompiledBinder without validation in this workload.
 
-**[Full report with per-fork measurements](schema/2026-12-18-v1.5.5-snapshot.md)** · **[Raw JMH JSON and runner metadata](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621/artifacts/17249365309)**. The previous [v1.5.0 report](schema/2026-11-09-v1.5.0.md) remains available as historical data; the JMH timing protocol and dependencies differ.
+**[Full report with per-fork measurements](schema/2026-12-25-v1.5.5.md)** · **[Raw JMH JSON and runner metadata](https://github.com/sjf4j-projects/sjf4j/actions/runs/51708888145/artifacts/17817828703)**. The previous [v1.5.5-SNAPSHOT report](schema/2026-12-18-v1.5.5-snapshot.md) and [v1.5.0 report](schema/2026-11-09-v1.5.0.md) remain available as historical data; the JMH timing protocol and dependencies differ.
 
 ## Baseline policy
 
@@ -160,7 +160,7 @@ Quick and Full save per-group JMH JSON, logs and metadata under `build/performan
 
 The workflow builds a shared JMH jar, runs Validation and Roundtrip Full in independent GitHub-hosted Ubuntu 24.04 jobs, and publishes both per-group raw artifacts and a combined report. Pull requests run Smoke checks only.
 
-The current Full results come from [Actions run #50344353621](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621). Validation and Roundtrip used separate CPU models; interpret direct comparisons within the same group. The [historical v1.5.0 run](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629) is retained for reference.
+The current Full results come from [Actions run #51708888145](https://github.com/sjf4j-projects/sjf4j/actions/runs/51708888145). Validation and Roundtrip used separate CPU models; interpret direct comparisons within the same group. The [historical v1.5.0 run](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629) is retained for reference.
 
 ## Maintaining history in the repository
 
@@ -173,6 +173,7 @@ The current Full results come from [Actions run #50344353621](https://github.com
 
 | Release | Commit | JDK | Metric | Results |
 | --- | --- | --- | --- | --- |
+| v1.5.5 (2026-12-25; GitHub Actions, exploratory) | [`df20bf6b8989`](https://github.com/sjf4j-projects/sjf4j/commit/df20bf6b8989b694774738424bc76edf5b6cc7b3) | 25.0.5.1+2 | Best 2 Mean, 1s | [Creek Full report](schema/2026-12-25-v1.5.5.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/51708888145) |
 | v1.5.5-SNAPSHOT (2026-12-18; GitHub Actions, exploratory) | [`8c67754e2f3c`](https://github.com/sjf4j-projects/sjf4j/commit/8c67754e2f3c1cc460e24574bf53a98dd438946a) | 25.0.5.1+2 | Best 2 Mean, 1s | [Creek Full report](schema/2026-12-18-v1.5.5-snapshot.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621) |
 | v1.5.0 (GitHub Actions; exploratory) | [`c1d380c6327a`](https://github.com/sjf4j-projects/sjf4j/commit/c1d380c6327a32d8302d16738cb63dbd5fd2be5f) | 25.0.5 | Original 3-fork JMH mean, 400ms | [Creek Full report](schema/2026-11-09-v1.5.0.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629) |
 
